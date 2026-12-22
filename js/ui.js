@@ -393,7 +393,7 @@ const mistakesHTML = wrong => wrong.length ? `<div class="mistakes"><h3>Look at 
 /* ---------- playing a math level ---------- */
 Screens.level = ({ diff, idx, wk }) => {
   const D = diffOf(diff), Lv = LEVELS[diff][idx], NQ = QUESTIONS_PER_LEVEL;
-  const par = (Lv.par || D.par) * NQ;
+  const par = (Lv.par || D.par) * NQ, day = dayKey();
   const S = makeSession({ title: `${D.name} · <i class="lvw">Level </i>${idx + 1}`, sub: Lv.t, color: D.color, onQuit: () => wk ? go('home') : go('map', diff), again: () => go('level', { diff, idx, wk }) });
   const trick = trickOf(LEVEL_TRICK[Lv.t]);
   let begun = false;
@@ -730,7 +730,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.0</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.0.1</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
