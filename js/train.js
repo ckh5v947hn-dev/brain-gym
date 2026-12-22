@@ -301,6 +301,19 @@ const Puzzle = {
   best(id) { const l = this.days().filter(d => this.of(d).id === id).map(d => this.time(d)); return l.length ? Math.min(...l) : null; },
 };
 
+/* ---------- the one thing to do now: what the big button on the home page starts ---------- */
+const Today = {
+  /* the workout comes first, then what is new today, then the old mistakes, and then simply the next level */
+  next() {
+    const s = Workout.done() ? null : Workout.steps().find(x => !x.done);
+    if (s) return s;
+    if (Daily.time() === null) return { kind: 'daily' };
+    if (Puzzle.time() === null) return { kind: 'puzzle' };
+    const n = Store.due().length;
+    return n ? { kind: 'due', n } : { kind: 'more', ...Store.nextLevel() };
+  },
+};
+
 /* ---------- the math check: questions that adapt, and a score from 1 to 100 ---------- */
 const Check = {
   N: 12,

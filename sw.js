@@ -1,6 +1,6 @@
 /* Keeps a copy of the app on the phone, so the Home Screen app also opens with no internet.
    Online it always asks for the newest files (never a mix of old and new); offline it uses the saved copy. */
-const CACHE = 'braingym-v8';
+const CACHE = 'braingym-v9';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/util.js', 'js/levels.js', 'js/explain.js', 'js/core.js', 'js/sync.js', 'js/games.js', 'js/logic.js', 'js/puzzles.js', 'js/boards.js', 'js/more.js', 'js/why.js', 'js/clues.js', 'js/cross.js', 'js/pzlevels.js', 'js/demos.js', 'js/how.js', 'js/howlogic.js', 'js/lesson.js', 'js/train.js', 'js/coach.js', 'js/duel.js', 'js/ui.js', 'js/trainui.js', 'js/plui.js', 'js/coachui.js', 'js/duelui.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

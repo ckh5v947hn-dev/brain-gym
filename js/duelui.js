@@ -1,13 +1,14 @@
 'use strict';
 /* Challenge a friend, the screens: pick what to play, the round, sending the link, opening a friend's link, who won. */
 
-/* the row on the home page. When a friend has played or waits for you it stands at the top (up), else further down */
-function duelBar(up) {
-  const news = Duel.news(), wait = Duel.waiting(), D = news[0] || wait[0], n = D && Object.keys(D.all).filter(p => p !== Duel.HOST).length - (news[0] ? D.seen : 0);
+/* the row at the top of the home page, only when a friend has played or waits for you */
+function duelBar() {
+  const news = Duel.news(), wait = Duel.waiting(), D = news[0] || wait[0];
+  if (!D) return '';
+  const n = Object.keys(D.all).filter(p => p !== Duel.HOST).length - (news[0] ? D.seen : 0);
   const [b, s, hot] = news[0] ? [n > 1 ? `${n} friends played your challenge` : `${duelNew(D)} played your challenge`, `${Duel.name(D)} · see who won`, 'New']
-    : wait[0] ? [`${D.from || 'A friend'} challenges you`, `${Duel.name(D)} · ${Duel.words(D, D.all[Duel.HOST])}`, 'Play'] : ['Challenge a friend', 'The same questions for both of you. Who wins?', ''];
-  if (!!hot !== up) return '';
-  return `<button class="vsbar ${hot ? 'hot' : ''}" data-act="${D ? 'open-duel' : 'open-duels'}" data-id="${D ? D.c : ''}"><span class="gicon">${icon('duel', 24)}</span><span class="ttxt"><b>${b}</b><span>${s}</span></span>${hot ? `<i class="tmeta hot">${hot}</i>` : `<i class="go">${icon('right', 18)}</i>`}</button>`;
+    : [`${D.from || 'A friend'} challenges you`, `${Duel.name(D)} · ${Duel.words(D, D.all[Duel.HOST])}`, 'Play'];
+  return `<button class="vsbar hot" data-act="open-duel" data-id="${D.c}"><span class="gicon">${icon('duel', 24)}</span><span class="ttxt"><b>${b}</b><span>${s}</span></span><i class="tmeta hot">${hot}</i></button>`;
 }
 /* the name of the one who played last */
 const duelNew = D => { const l = Object.keys(D.all).filter(p => p !== D.me); return (l.length && D.all[l[l.length - 1]].n) || 'A friend'; };

@@ -112,7 +112,7 @@ const Coach = {
   patterns() {
     const by = new Map();
     for (const x of Store.data.mistakes) { if (x.ok) continue; const s = this.skill(x); if (s) by.set(s, [...(by.get(s) || []), x]); }
-    return [...by].map(([s, list]) => ({ s, list })).filter(p => p.list.length > 1 || (p.s.id === 'order' && this.why(p.list[0], p.list[0].v))).sort((a, b) => b.list.length - a.list.length);
+    return [...by].map(([s, list]) => ({ s, list })).filter(p => p.list.length > 1 || (p.s.id === 'order' && / first\.$/.test(this.why(p.list[0], p.list[0].v)))).sort((a, b) => b.list.length - a.list.length);
   },
   own(id) { return Store.data.mistakes.filter(x => { const s = this.skill(x); return s && s.id === id; }).reverse(); },
   /* 8 questions about one thing: new ones, and up to three of the player's own */

@@ -40,10 +40,6 @@ const topbar = active => `
   </div>
 </header>`;
 
-const ring = (frac, label) => {
-  const r = 34, c = 2 * Math.PI * r, f = clamp(frac, 0, 1);
-  return `<div class="ring"><svg width="88" height="88" viewBox="0 0 88 88"><circle cx="44" cy="44" r="${r}" class="ring-bg"/><circle cx="44" cy="44" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}" transform="rotate(-90 44 44)"/></svg><div class="ring-l">${label}</div></div>`;
-};
 const weekDots = () => {
   const out = [], d = new Date(); d.setDate(d.getDate() - 6);
   for (let i = 0; i < 7; i++) {
@@ -70,15 +66,6 @@ const gameCards = (list, tag = {}) => { const begun = GAMES.some(g => Store.game
     <p>${g.blurb}</p>
   </button>`;
 }).join('')}</div>`; };
-/* four games for the home page: the game of the day, a favorite, what was played last, then something never tried */
-function homeGames() {
-  const today = Workout.game(), out = [today], add = g => { if (g && out.length < 4 && !out.includes(g)) out.push(g); };
-  const favs = favGames(); if (favs.length) add(favs[strHash('fav ' + dayKey()) % favs.length]);
-  Store.data.recent.slice(0, 2).forEach(id => add(GAMES.find(g => g.id === id)));
-  const start = strHash(dayKey()) % GAMES.length, ring_ = GAMES.map((_, i) => GAMES[(start + i * 7) % GAMES.length]);
-  ring_.filter(g => !Store.game(g.id).plays).forEach(add); ring_.forEach(add);
-  return out;
-}
 /* a small line of the last scores */
 const spark = (id, d) => {
   const h = (Store.data.hist[id + ':' + d] || []).slice(-10);
@@ -87,71 +74,61 @@ const spark = (id, d) => {
   return `<div class="spark" title="Your last ${h.length} scores">${h.map((v, i) => `<i class="${i === h.length - 1 ? 'now' : ''}" style="height:${Math.max(8, Math.round(v / top * 100))}%"></i>`).join('')}</div><div class="spark-l">Your last ${h.length} scores</div>`;
 };
 
+/* one big button for what comes next, what else is new today, and small doors to the rest */
 Screens.home = () => {
-  const next = Store.nextLevel(), D = diffOf(next.diff), Lv = LEVELS[next.diff][next.idx];
-  const today = Store.today(), left = Math.max(0, DAILY_GOAL - today), rank = Store.rank(), stars = Store.stars();
-  const steps = Workout.steps(), open = steps.filter(x => !x.done).length, cur = steps.findIndex(x => !x.done), wdone = open === 0 || Workout.done();
-  const streak = Store.streak(), fresh = !stars && !Store.data.totals.rounds;
-  const h = new Date().getHours(), hello = h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  const nDue = Store.due().length, nLearn = Coach.patterns().length, nTricks = tricksLearned();
-  const dt = Daily.time(), today4 = homeGames(), ms = Check.last(), pt = Puzzle.time(), PG = Puzzle.of().game;
-  const heroL = wdone ? `
-        <div class="eyebrow">${icon('check', 14)} Today's workout is done</div>
-        <h1>${D.name} <span>·</span> Level ${next.idx + 1}</h1>
-        <p>${Lv.t}</p>
-        <button class="btn primary big" data-act="continue">${icon('play', 16, true)} Play ${kbd('Enter')}</button>` : `
-        <div class="eyebrow">${fresh ? 'Start here' : hello}</div>
-        <h1>Today's workout</h1>
-        <p>${open < 3 ? `${open} part${open === 1 ? '' : 's'} left. Keep going.` : streak && !today ? `Play today to keep your ${streak}-day streak.` : '3 short parts · about 5 minutes'}</p>
-        <div class="wsteps">${steps.map((x, i) => `<span class="wstep ${x.done ? 'done' : i === cur ? 'cur' : ''}"><i>${x.done ? icon('check', 14) : i + 1}</i><span><b>${x.name}</b><small>${x.done ? 'Done' : x.sub}</small></span></span>`).join('')}</div>
-        <button class="btn primary big" data-act="workout">${icon('play', 16, true)} ${open === 3 ? 'Start workout' : 'Continue'} ${kbd('Enter')}</button>`;
+  const N = Today.next(), lv = Store.nextLevel(), D = diffOf(lv.diff), stars = Store.stars(), today = Store.today(), streak = Store.streak();
+  const steps = Workout.steps(), at = steps.findIndex(x => !x.done), begun = steps.some(x => x.done), wk = ['warm', 'level', 'game'].includes(N.kind), fresh = !stars && !Store.data.totals.rounds;
+  const dt = Daily.time(), pt = Puzzle.time(), PG = Puzzle.of().game, nDue = Store.due().length, nLearn = Coach.patterns().length, G = N.kind === 'game' && GAMES.find(g => g.id === N.id);
+  const L = LEVELS[lv.diff][lv.idx], about = L.cp ? `Checkpoint: a mix of the last ${L.of.length} levels` : L.final ? `The last ${D.name} level: a mix of everything` : L.t;
+  const level = () => [`${D.name} <span>·</span> Level ${lv.idx + 1}`, about, D.color];
+  /* what it is, one line about it, its color, and where the button goes */
+  const [h, p, color, run] = {
+    warm: () => ['Warm-up', '10 quick sums to wake up your head', '#8f7bff', () => Flow.go()],
+    level: () => [...level(), () => Flow.go()],
+    game: () => [G.name, G.blurb, G.color, () => Flow.go()],
+    daily: () => ['Daily math', Daily.open() ? 'You started it. Go on where you stopped.' : '10 new questions, the same for everybody', '#ff6fb1', () => go('daily')],
+    puzzle: () => ['Daily puzzle', Puzzle.open() ? `${PG.name}. Go on where you stopped.` : `Today it is ${PG.name}`, PG.color, () => go('puzzle')],
+    due: () => ['Repeat your mistakes', `${N.n} sum${N.n === 1 ? '' : 's'} you had wrong before`, '#ff7a66', () => go('drill', { kind: 'fix' })],
+    more: () => [...level(), () => go('level', lv)],
+  }[N.kind]();
+  const goOn = wk ? begun : N.kind === 'daily' ? !!Daily.open() : N.kind === 'puzzle' && !!Puzzle.open();
+  const goal = !today && streak ? `Play today to keep your <b>${streak}-day streak</b>` : today >= DAILY_GOAL ? 'Goal reached for today' : `<b>${today}</b> of ${DAILY_GOAL} rounds today`;
+  /* the other things of today; what the big button starts is not here a second time */
+  const also = [
+    N.kind !== 'daily' && ['open-daily', 'calendar', '#ff6fb1', 'Daily math', dt !== null ? 'Done for today' : Daily.open() ? 'Started, go on' : '10 new questions', dt === null ? '' : fmtTime(Math.round(dt))],
+    N.kind !== 'puzzle' && ['open-puzzle', PG.icon, PG.color, 'Daily puzzle', pt !== null ? 'Solved' : Puzzle.open() ? `${PG.name}, go on` : PG.name, pt === null ? '' : fmtTime(Math.round(pt))],
+    N.kind !== 'due' && nDue && ['open-coach', 'coach', '#ff7a66', 'Repeat your mistakes', `${nDue} today`, ''],
+  ].filter(Boolean);
+  const doors = [
+    ['open-diff', 'dumbbell', '#4da3ff', 'Math levels', `${DIFFS.reduce((n, d) => n + Store.passedOf(d.id), 0)} of 100`, lv.diff],
+    ['nav-games', 'games', '#ff8a4d', 'Mind games', `${GAMES.length} games`],
+    ['open-practice', 'target', '#3ddc97', 'Practice', 'One topic'],
+    ['open-tricks', 'bulb', '#ffd166', 'Tricks', `${tricksLearned()} of ${TRICKS.length}`],
+    ['open-coach', 'coach', '#ff7a66', 'Coach', nLearn ? `${nLearn} to learn` : 'Your week', '', nLearn],
+    ['open-duels', 'duel', '#35d7e6', 'Challenge', 'a friend'],
+  ];
   UI.root.innerHTML = `<div class="page">${topbar('home')}
-    ${duelBar(true)}
-    <section class="hero" style="--acc:${wdone ? D.color : '#8f7bff'}">
-      <div class="hero-l">${heroL}
+    ${duelBar()}
+    <section class="hero" style="--acc:${color}">
+      <div class="hero-l">
+        <div class="eyebrow">${wk ? (fresh ? 'Start here' : 'Do this now') : `${icon('check', 14)} ${N.kind === 'more' ? 'All done for today' : "Today's workout is done"}`}</div>
+        <h1>${h}</h1>
+        <p>${p}</p>
+        <button class="btn primary big" data-act="now">${icon('play', 17, true)} ${goOn ? 'Continue' : N.kind === 'more' ? 'Play one more' : 'Start'} ${kbd('Enter')}</button>
       </div>
       <div class="hero-r">
-        ${ring(today / DAILY_GOAL, `<b>${Math.min(today, DAILY_GOAL)}</b><small>/${DAILY_GOAL}</small>`)}
-        <div class="hero-goal">
-          <b>Today's goal</b>
-          <span>${left ? `${left} more round${left === 1 ? '' : 's'} to go` : 'Done for today. Nice work!'}</span>
-          ${weekDots()}
-        </div>
+        ${wk ? `<div class="hsteps"><b>Today's workout</b><div>${steps.map((x, i) => `<span class="${x.done ? 'done' : i === at ? 'cur' : ''}"><i></i>${x.done ? icon('check', 12) : ''}${x.name}</span>`).join('')}</div></div>` : ''}
+        <div class="hweek"><span>${goal}</span>${weekDots()}</div>
       </div>
     </section>
 
-    <h2 class="sec">Train <small>get sharper, step by step</small></h2>
-    <div class="trio">
-      <button class="tcard ${dt === null ? '' : 'okay'}" data-act="open-daily" style="--acc:#ff6fb1"><div class="gicon">${icon('calendar', 24)}</div><div class="ttxt"><b>Daily math</b><span>${dt !== null ? 'Done for today' : Daily.open() ? 'Started, go on' : '10 new questions'}</span></div><i class="tmeta ${dt === null ? 'hot' : ''}">${dt === null ? 'Today' : fmtTime(Math.round(dt))}</i></button>
-      <button class="tcard ${pt === null ? '' : 'okay'}" data-act="open-puzzle" style="--acc:${PG.color}"><div class="gicon">${icon(PG.icon, 24)}</div><div class="ttxt"><b>Daily puzzle</b><span>${pt !== null ? 'Solved' : Puzzle.open() ? `${PG.name}, go on` : PG.name}</span></div><i class="tmeta ${pt === null ? 'hot' : ''}">${pt === null ? 'Today' : fmtTime(Math.round(pt))}</i></button>
-      <button class="tcard" data-act="open-check" style="--acc:#8f7bff"><div class="gicon">${icon('route', 24)}</div><div class="ttxt"><b>Math check</b><span>${ms === null ? 'Find your level' : 'Your math score'}</span></div><i class="tmeta ${ms === null ? 'hot' : ''}">${ms === null ? '2 min' : ms + ' / 100'}</i></button>
-      <button class="tcard" data-act="open-practice" style="--acc:#4da3ff"><div class="gicon">${icon('target', 24)}</div><div class="ttxt"><b>Practice</b><span>One topic, 10 questions</span></div><i class="tmeta">${TOPICS.length} topics</i></button>
-      <button class="tcard" data-act="open-tricks" style="--acc:#ffd166"><div class="gicon">${icon('bulb', 24)}</div><div class="ttxt"><b>Tricks</b><span>Shortcuts for hard sums</span></div><i class="tmeta">${nTricks} / ${TRICKS.length}</i></button>
-      <button class="tcard" data-act="open-coach" style="--acc:#ff7a66"><div class="gicon">${icon('coach', 24)}</div><div class="ttxt"><b>Coach</b><span>${nDue ? 'Repeat your mistakes' : nLearn ? 'Learn from mistakes' : 'Your week and your mistakes'}</span></div><i class="tmeta ${nDue || nLearn ? 'hot' : ''}">${nDue ? nDue + ' today' : nLearn ? nLearn + ' to learn' : icon('check', 13)}</i></button>
-    </div>
-    ${duelBar(false)}
+    <h2 class="sec">Also today</h2>
+    <div class="also n${also.length}">${also.map(([act, ic, c, name, sub, time]) => `<button class="tcard ${time ? 'okay' : ''}" data-act="${act}" style="--acc:${c}"><div class="gicon">${icon(ic, 22)}</div><div class="ttxt"><b>${name}</b><span>${sub}</span></div>${time ? `<i class="tmeta">${icon('check', 12)} ${time}</i>` : `<i class="go">${icon('right', 18)}</i>`}</button>`).join('')}</div>
 
-    <h2 class="sec">Mental math <small>100 levels · do them in your head</small></h2>
-    <div class="diffs">${DIFFS.map(d => {
-      const p = Store.passedOf(d.id), s = Store.starsOf(d.id);
-      return `<button class="dcard" data-act="open-diff" data-id="${d.id}" style="--acc:${d.color}">
-        <div class="dcard-top"><span class="dname">${d.name}</span><span class="deg">${d.eg}</span></div>
-        <div class="dnum"><b>${p}</b><span>/ 25 levels</span></div>
-        <div class="dbar"><i style="width:${p * 4}%"></i></div>
-        <div class="dstars">${icon('star', 13, true)} ${s} <span>/ 75</span></div>
-      </button>`;
-    }).join('')}</div>
-
-    <h2 class="sec">Mind games <small>logic, memory, focus</small><button class="more" data-act="nav-games">All ${GAMES.length} ${icon('right', 15)}</button></h2>
-    ${gameCards(today4, { [today4[0].id]: 'Today' })}
-
-    <footer class="foot">Rank: <b>${rank.name}</b>${rank.next ? ` · ${rank.next.at - stars} more star${rank.next.at - stars === 1 ? '' : 's'} to become <b>${rank.next.name}</b>` : ' · the top rank'}</footer>
+    <h2 class="sec">Or pick something</h2>
+    <div class="doors">${doors.map(([act, ic, c, name, sub, id, hot]) => `<button data-act="${act}" ${id ? `data-id="${id}"` : ''} style="--acc:${c}"><span class="gicon">${icon(ic, 23)}</span><b>${name}</b><small class="${hot ? 'hot' : ''}">${sub}</small></button>`).join('')}</div>
   </div>`;
-  const main = () => wdone ? go('level', next) : Flow.go();
-  return {
-    acts: { continue: () => go('level', next), workout: () => Flow.go() },
-    onKey: e => { if (e.key === 'Enter') { main(); return true; } return false; },
-  };
+  return { acts: { now: run }, onKey: e => { if (e.key === 'Enter') { run(); return true; } return false; } };
 };
 
 /* ---------- level map ---------- */
@@ -645,7 +622,7 @@ Screens.gameResult = r => {
 
 /* ---------- stats ---------- */
 Screens.stats = () => {
-  const s = Store.data, t = s.totals;
+  const s = Store.data, t = s.totals, rank = Store.rank();
   const acc = t.answered ? Math.round(t.correct / t.answered * 100) : 0;
   const mins = Math.round(t.seconds / 60), timeTxt = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
   const cells = [], d = new Date(); d.setDate(d.getDate() - 34);
@@ -710,7 +687,7 @@ Screens.stats = () => {
       <h3>Badges <small>${got} of ${badges.length} · ${wk} workout${wk === 1 ? '' : 's'} done</small></h3>
       <div class="badges">${badges.map(x => `<div class="badge ${x.got ? 'got' : ''}" style="--acc:${x.color}"><span class="bic">${icon(x.icon, 20, x.icon === 'star')}</span><b>${x.name}</b><small>${x.desc}${x.got || x.n === 1 ? '' : ` · ${x.have}/${x.n}`}</small></div>`).join('')}</div>
     </div>
-    <footer class="foot">Rank: <b>${Store.rank().name}</b></footer>
+    <footer class="foot">Rank: <b>${rank.name}</b>${rank.next ? ` · ${rank.next.at - Store.stars()} more star${rank.next.at - Store.stars() === 1 ? '' : 's'} to become <b>${rank.next.name}</b>` : ' · the top rank'}</footer>
   </div>`;
   return { onKey: e => { if (e.key === 'Escape') { go('home'); return true; } return false; } };
 };
@@ -738,7 +715,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.3</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.4</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
