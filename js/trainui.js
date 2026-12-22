@@ -43,7 +43,7 @@ function celebrate() {
 }
 
 /* ---------- a round without stars: warm-up, one topic, a trick, or old mistakes ---------- */
-const trickTopic = q => /%/.test(q.t) ? 'pct' : /<sup>|√/.test(q.t) ? 'pow' : /×/.test(q.t) ? 'mul' : /−/.test(q.t) ? 'sub' : 'add';
+const trickTopic = q => /%/.test(q.t) ? 'pct' : /<sup>|√/.test(q.t) ? 'pow' : /×/.test(q.t) ? 'mul' : /÷/.test(q.t) ? 'div' : /−/.test(q.t) ? 'sub' : /^Average/.test(q.t) ? 'mix' : 'add';
 /* how often an old mistake was right since then: three dots */
 const dots3 = n => `<span class="d3">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 const backNote = q => `<span class="rev">${icon('undo', 13)} From your mistakes ${dots3(q.n || 0)}</span>`;
@@ -53,7 +53,7 @@ const Train = {
     if (a.kind === 'warm') return { title: 'Warm-up', sub: 'Workout · part 1 of 3', color: '#8f7bff', make: () => warmSet(10), quit: () => go('home'), hint: (i, q) => q.back ? backNote(q) : '' };
     if (a.kind === 'trick') {
       const t = trickOf(a.id);
-      return { title: t.name, sub: 'Trick practice', color: TRICK_GROUPS[t.g].color, make: () => makeSet(t.gen, TRICK_N).map(q => { q.k = trickTopic(q); return q; }), quit: () => go('trick', { id: a.id }), hint: i => i < 3 ? t.idea : i === 3 ? 'Now without the reminder.' : '' };
+      return { title: t.name, sub: 'Trick practice', color: TRICK_GROUPS[t.g].color, make: () => makeSet(t.gen, TRICK_N).map(q => { q.k = trickTopic(q); q.tr = t.id; return q; }), quit: () => go('trick', { id: a.id, back: a.back }), hint: i => i < 3 ? t.idea : i === 3 ? 'Now without the reminder.' : '' };
     }
     if (a.kind === 'fix') return { title: 'Repeat', sub: 'Your mistakes', color: '#ff7a66', make: () => shuffle((a.early ? Store.data.mistakes.slice(a.last ? -a.last : 0) : Store.due()).slice(0, 10)), quit: () => go('coach'), hint: (i, q) => backNote(q) };
     if (a.kind === 'skill') { const s = skillOf(a.id); return { title: s.name, sub: 'Practice with the coach', color: '#ff7a66', make: () => Coach.set(a.id), quit: () => go('learn', a.id), hint: (i, q) => q.back ? 'You had this one wrong before.' : i < 2 ? s.idea : '' }; }
@@ -117,8 +117,9 @@ Screens.drillResult = r => {
     const ok = trickLearned(a.id), next = TRICKS.find(t => !trickLearned(t.id));
     if (r.fresh) title = 'Trick learned!';
     tip = r.correct >= TRICK_PASS ? (r.fresh ? 'It is yours now. Use it in the levels.' : 'You still know it.') : `Get ${TRICK_PASS} of ${TRICK_N} right to learn it.`;
-    if (r.correct >= TRICK_PASS && ok) { main = next ? [`Next: ${next.name}`, 'nexttrick'] : ['All tricks', 'tricks']; more = [['Go again', 'again'], ['All tricks', 'tricks']]; if (!next) more.pop(); }
+    if (r.correct >= TRICK_PASS && ok) { main = next ? [`Next: ${next.name}`, 'nexttrick'] : ['All tricks', 'tricks']; more = [r.fresh && tricksLearned() > 2 ? ['Which way is easiest?', 'ways'] : ['Go again', 'again'], ['All tricks', 'tricks']]; if (!next) more.pop(); }
     else { main = ['Try again', 'again']; more = [['See the trick', 'lesson'], ['All tricks', 'tricks']]; }
+    if (a.back) { if (main[1] === 'again') more[1] = ['To the level', 'back']; else { main = ['To the level', 'back']; more = [['Go again', 'again']]; } }      // opened from a level: that is where the player was going
   } else {
     const st = Store.data.topics[a.topic], d2 = a.topic === 'all' ? [0, 1, 2, 3] : topicDiffs(a.topic), up = d2.find(d => d > a.d);
     tip = st && st.a >= 10 ? `${P.title}: ${Math.round(st.c / st.a * 100)}% right over ${st.a} questions.` : 'Every round makes it a little faster.';
@@ -148,15 +149,15 @@ Screens.drillResult = r => {
   if (r.fresh) celebrate();
   badgeToasts();
   const acts = {
-    again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tricks: () => go('tricks'),
-    lesson: () => go('trick', { id: a.id }), nexttrick: () => { const t = TRICKS.find(x => !trickLearned(x.id)); if (t) go('trick', { id: t.id }); else go('tricks'); },
+    again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tricks: () => go('tricks'), ways: () => go('ways'),
+    lesson: () => go('trick', { id: a.id, back: a.back }), back: a.back, nexttrick: () => { const t = TRICKS.find(x => !trickLearned(x.id)); if (t) go('trick', { id: t.id }); else go('tricks'); },
     harder: () => { const d = (a.topic === 'all' ? [0, 1, 2, 3] : topicDiffs(a.topic)).find(x => x > a.d); Store.data.last.pd = d; go('drill', Object.assign({}, a, { d })); },
   };
   return {
     acts,
     onKey: e => {
       if (e.key === 'Enter') { acts[main[1]](); return true; }
-      if (e.key === 'Escape') { if (a.kind === 'trick') go('tricks'); else if (a.kind === 'fix' || a.kind === 'skill') go('coach'); else if (a.kind === 'practice') go('practice'); else go('home'); return true; }
+      if (e.key === 'Escape') { if (a.back) a.back(); else if (a.kind === 'trick') go('tricks'); else if (a.kind === 'fix' || a.kind === 'skill') go('coach'); else if (a.kind === 'practice') go('practice'); else go('home'); return true; }
       return false;
     },
   };
@@ -243,12 +244,13 @@ Screens.tricks = () => {
   const n = tricksLearned(), next = TRICKS.find(t => !trickLearned(t.id));
   UI.root.innerHTML = `<div class="page">${topbar('')}
     <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Tricks</h1><span>${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</span></div><div class="sub-r"><b>${n}</b> / ${TRICKS.length} learned</div></div>
-    ${TRICK_GROUPS.map((G, g) => `<h2 class="sec ${g ? '' : 'first'}" style="color:${G.color}">${G.name}</h2>
+    ${waysCard()}
+    ${TRICK_GROUPS.map((G, g) => `<h2 class="sec" style="color:${G.color}">${G.name}</h2>
       <div class="tricks">${TRICKS.filter(t => t.g === g).map(t => {
         const m = Store.markOf('t:' + t.id), ok = m >= TRICK_PASS;
         return `<button class="trick ${ok ? 'ok' : ''} ${next && next.id === t.id ? 'next' : ''}" data-act="open-trick" data-id="${t.id}" style="--acc:${G.color}">
           <span class="tr-top"><b>${t.name}</b>${ok ? `<i class="tr-ok">${icon('check', 14)}</i>` : m ? `<i class="tr-m">${m}/${TRICK_N}</i>` : ''}</span>
-          <span class="tr-eg">${t.eg} <span><em>=</em> <strong>${ok ? t.ans : '?'}</strong></span></span></button>`;
+          <span class="tr-eg ${(trickEg(t) + (ok ? t.ans : '?')).length > 13 ? 'long' : ''}">${trickEg(t)}${/\?$/.test(trickEg(t)) ? ` <strong>${ok ? 'No' : ''}</strong>` : ` <span><em>=</em> <strong>${ok ? t.ans : '?'}</strong></span>`}</span></button>`;
       }).join('')}</div>`).join('')}
   </div>`;
   return { onKey: e => {
@@ -259,8 +261,10 @@ Screens.tricks = () => {
 };
 
 Screens.trick = ({ id, back }) => {
-  const i = TRICKS.findIndex(t => t.id === id), T = TRICKS[i], G = TRICK_GROUPS[T.g], ok = trickLearned(id);
+  const i = TRICKS.findIndex(t => t.id === id), T = TRICKS[i], G = TRICK_GROUPS[T.g], ok = trickLearned(id), done = Store.markOf('do:' + id) > 0, first = !ok && !done;
   const leave = back || (() => go('tricks'));
+  const two = [[`${icon('play', 16, true)} Practice it`, 'start'], [`${icon('steps', 18)} Do it with me`, 'with']];
+  if (first) two.reverse();                                                              // new trick: first together, then alone
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
     <div class="gintro lesson">
       <button class="btn ghost sm gback" data-act="leave">${icon('left', 16)} ${back ? 'Level' : 'Tricks'}</button>
@@ -269,21 +273,22 @@ Screens.trick = ({ id, back }) => {
       <h1>${T.name}</h1>
       <p class="gblurb">${T.idea}</p>
       <div class="ex">
-        <div class="ex-q">${T.eg}</div>
+        <div class="ex-q ${T.eg.length > 15 ? 'long' : ''}">${T.eg}</div>
         ${T.steps.map((s, k) => `<div class="ex-s" style="animation-delay:${250 + k * 320}ms"><i>${k + 1}</i><span>${s[0]}</span><b>${s[1]}</b></div>`).join('')}
       </div>
       <p class="ex-more">${T.more}</p>
       <p class="ex-why">${icon('bulb', 14)} Why it works: ${T.why}</p>
-      <button class="btn primary big" data-act="start">${icon('play', 16, true)} Practice it ${kbd('Enter')}</button>
-      <div class="best-line">${ok ? 'You know this one.' : `${TRICK_N} questions. Get ${TRICK_PASS} right and the trick is yours.`}</div>
+      <p class="ex-when">${icon('fork', 14)} Use it when ${T.when}.</p>
+      <div class="lbtns"><button class="btn primary big" data-act="${two[0][1]}">${two[0][0]} ${kbd('Enter')}</button><button class="btn ghost big" data-act="${two[1][1]}">${two[1][0]}</button></div>
+      <div class="best-line">${ok ? 'You know this one.' : first ? 'First together, step by step. Then on your own.' : `${TRICK_N} questions. Get ${TRICK_PASS} right and the trick is yours.`}</div>
     </div>
   </div>`;
   const hop = k => { if (!back && TRICKS[i + k]) go('trick', { id: TRICKS[i + k].id }); };
-  const start = () => go('drill', { kind: 'trick', id });
+  const acts = { leave, start: () => go('drill', { kind: 'trick', id, back }), with: () => go('solve', { id, back }), prev: () => hop(-1), next: () => hop(1) };
   return {
-    acts: { leave, start, prev: () => hop(-1), next: () => hop(1) },
+    acts,
     onKey: e => {
-      if (e.key === 'Enter') { start(); return true; }
+      if (e.key === 'Enter') { acts[two[0][1]](); return true; }
       if (e.key === 'Escape') { leave(); return true; }
       if (e.key === 'ArrowLeft') { hop(-1); return true; }
       if (e.key === 'ArrowRight') { hop(1); return true; }

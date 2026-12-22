@@ -180,6 +180,7 @@ function makePad(host, o = {}) {
   P.placeholder = t => { if (val) val.dataset.ph = t; };
   P.note = html => { if (note) note.innerHTML = html || ''; };
   P.press = k => {
+    if (P.hold) return;                                                       // the last digits of a step that is already right
     if (P.locked) { if (k === 'enter' && P.onWait) P.onWait(); return; }
     if (o.raw) { if (P.onKey) P.onKey(k); return; }
     if (k === 'enter') { if (P.onEnter) P.onEnter(P.value); return; }
@@ -309,12 +310,37 @@ function makeSession({ title, sub, color, onQuit, again, how }) {
 }
 
 /* ---------- asking questions: used by the levels and by every kind of practice ---------- */
+/* one question on the stage. answer(v) gets a number, or null when the player asks for help (skip = the words on that button).
+   A question with three answers in it gets three buttons instead of the keypad. */
+function showQuestion(S, pad, q, { cap, skip, answer }) {
+  const ch = choicesOf(q);
+  S.foot.classList.remove('waiting', 'walk'); S.foot.classList.toggle('off', !!ch);
+  S.stage.innerHTML = (ch ? qHTML({ t: q.t.replace(/ = .*/, '') + ' = ?' }) : qHTML(q)) + (cap ? `<div class="qcap hint">${cap}</div>` : '')
+    + (ch ? `<div class="wopts nums">${ch.map((v, k) => `<button class="wopt" data-act="choose" data-v="${v}" tabindex="-1"><i class="kn">${'ABC'[k]}</i><b>${v}</b></button>`).join('')}</div>` : '') + `<button class="skip" data-act="skip" tabindex="-1">${skip}</button>`;
+  pad.clear(); pad.mark(null); pad.note(''); pad.affix(q.pre, q.suf); pad.lock(false);
+  const take = v => { if (pad.locked) return; $$('.wopt', S.stage).forEach(b => { if (+b.dataset.v === q.a) b.classList.add('yes'); else if (+b.dataset.v === v) b.classList.add('no'); }); answer(v); };
+  S.acts.choose = b => take(+b.dataset.v);
+  S.acts.skip = () => { if (!pad.locked) answer(null); };
+  let typed = '';
+  S.keys = ch ? e => {                                                                   // A, B, C pick an answer; typing the number itself works too
+    if (pad.locked) return false;
+    const k = e.key.toLowerCase(), n = k.length === 1 ? 'abc'.indexOf(k) : -1, starts = t => ch.some(v => String(v).startsWith(t));
+    if (n >= 0) { take(ch[n]); return true; }
+    if (k === 'backspace') typed = typed.slice(0, -1); else if (/^[0-9]$/.test(k)) typed = starts(typed + k) ? typed + k : starts(k) ? k : '';
+    $$('.wopt', S.stage).forEach(b => { const v = b.dataset.v; $('b', b).innerHTML = typed && v.startsWith(typed) ? `<u>${typed}</u>${v.slice(typed.length)}` : v; });
+    if (ch.some(v => String(v) === typed)) take(+typed);
+    return true;
+  } : null;
+  pad.onEnter = v => { if (v !== '' && v !== '.' && v !== '0.') answer(v); };
+  pad.onInput = Store.data.settings.auto ? v => { if (v && sameNum(v, q.a) && !/\.0*$/.test(v)) pad.onEnter(v); } : null;      // right: go on without Enter
+}
 /* onDone gets { correct, time, wrong: [{ q, v }], log: [[topic, right?], ...] } */
-/* o: caption(i) small text under the question; onDone(result); adapt(i, last) makes question i while playing; n how many; brief = no steps after a mistake */
+/* o: caption(i) small text under the question; onDone(result); adapt(i, last) makes question i while playing; n how many; brief = no steps after a mistake;
+   before(i, q, next) = something to do before the question comes, the clock waits */
 /* saved = what S.place() gave when the round was left: goes on from there */
-function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
+function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved, before }) {
   const N = n || qs.length, wrong = [], log = [];
-  let i = 0, correct = 0, row = 0, elapsed = 0, t0 = 0, running = false, held = false, over = false, from = 0, last = null, next = null;
+  let i = 0, correct = 0, row = 0, elapsed = 0, t0 = 0, running = false, held = false, over = false, from = 0, last = null, next = null, card = 0;
   const time = () => elapsed + (running ? (performance.now() - t0) / 1000 : 0);
   S.clocks.push({
     on: () => !over,
@@ -325,13 +351,15 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
   const pad = S.pad({ max: 8 });
   const ask = () => {
     if (adapt) qs[i] = adapt(i, last);
-    const q = qs[i], cap = caption && caption(i, q);
-    next = null; S.foot.classList.remove('waiting');
-    S.stage.innerHTML = qHTML(q) + (cap ? `<div class="qcap hint">${cap}</div>` : '') + `<button class="skip" data-act="skip" tabindex="-1">${brief ? 'I do not know' : 'Show me how'}</button>`;
-    pad.clear(); pad.mark(null); pad.note(''); pad.affix(q.pre, q.suf); pad.lock(false);
+    const q = qs[i];
+    next = null; card++;
     S.hud({ text: `${i + 1} / ${N}` });
     $$('i', S.bar)[i].className = 'cur';
-    from = elapsed; t0 = performance.now(); running = true;
+    const show = () => {
+      showQuestion(S, pad, q, { cap: caption && caption(i, q), skip: brief ? 'I do not know' : 'Show me how', answer });
+      from = elapsed; t0 = performance.now(); running = true;
+    };
+    if (before) before(i, q, show); else show();
   };
   const go_ = () => { if (!over) ask(); else onDone({ correct, time: elapsed, wrong, log }); };
   const answer = v => {                                                                  // v = null: skipped
@@ -349,17 +377,13 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
     else { row = 0; sfx('bad'); if (v !== null) pad.shake(); wrong.push({ q, v }); Store.miss(q, v); }
     i++; over = i >= N;
     if (ok || brief) { if (!ok) pad.note(`Right answer: <b>${fmtAns(q)}</b>`); S.later(go_, ok ? 380 : 1500); return; }
-    /* a mistake: the clock stands still, and the way to the answer comes up. Goes on when the player is ready. */
-    const steps = explain(q), why = Coach.why(q, v);
-    S.stage.innerHTML = `<div class="howto"><div class="ht-q">${q.t}</div><div class="ht-a">Right answer: <b>${fmtAns(q)}</b></div>${why ? `<div class="ht-w">${why}</div>` : ''}${steps ? stepsHTML(steps) : ''}<button class="btn primary" data-act="goon">${over ? 'Finish' : 'Next question'} ${kbd('Enter')}</button></div>`;
-    S.foot.classList.add('waiting');
-    S.later(() => { next = () => { next = null; go_(); }; }, 350);                       // so a double tap does not jump over it
+    /* a mistake: the clock stands still, and the sum is done again step by step. Goes on when the player is ready. */
+    const more = () => { const c = ++card; next = null; S.later(() => { if (c === card) next = () => { next = null; card++; go_(); }; }, 350); };      // so a double tap does not jump over it
+    const onward = `${over ? 'Finish' : 'Next question'} ${kbd('Enter')}`;
+    if (v !== null && Store.data.settings.walk) S.later(() => mistakeCard(S, pad, q, v, true, onward, more), choicesOf(q) ? 650 : 0); else mistakeCard(S, pad, q, v, false, onward, more);
   };
-  pad.onEnter = v => { if (v !== '' && v !== '.') answer(v); };
   pad.onWait = () => { if (next) next(); };
   S.acts.goon = () => { if (next) next(); };
-  S.acts.skip = () => { if (!pad.locked) answer(null); };
-  if (Store.data.settings.auto) pad.onInput = v => { if (v && sameNum(v, qs[i].a) && !/\.0*$/.test(v)) pad.onEnter(v); };      // right: go on without Enter
   S.place = () => ({ log, wrong: wrong.map(w => [qs.indexOf(w.q), w.v]), time: Math.round(time() * 10) / 10 });
   if (saved) {
     elapsed = saved.time; i = saved.log.length; over = i >= N;
@@ -370,9 +394,11 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
   S.every(() => S.hud({ time: fmtTime(Math.floor(time())) }), 250);
   if (over) S.later(go_, 0); else ask();
 }
-const stepsHTML = steps => `<div class="stp">${steps.map(([l, r, note], k) => `<div class="st-r" style="animation-delay:${k * 140}ms"><i>${k + 1}</i><span>${l} = <b>${r}</b>${note ? `<small>${note}</small>` : ''}</span></div>`).join('')}</div>`;
+/* "34 × 20 =", but "Ends in 8, close to 900:" */
+const stepIs = l => l + (/\?$/.test(l) ? '' : /^(Ends|The one)/.test(l) ? ':' : ' =');
+const stepsHTML = steps => `<div class="stp ${steps.length > 4 ? 'many' : ''}">${steps.map(([l, r, note], k) => `<div class="st-r" style="animation-delay:${k * 140}ms"><i>${k + 1}</i><span>${stepIs(l)} <b>${r}</b>${note ? `<small>${note}</small>` : ''}</span></div>`).join('')}</div>`;
 const mistakesHTML = wrong => wrong.length ? `<div class="mistakes"><h3>Look at these again</h3>${wrong.map(w => {
-  const st = explain(w.q), why = Coach.why(w.q, w.v), row = `<span class="mq">${w.q.t}</span><span class="ma">${fmtAns(w.q)}</span><span class="my">${w.v === null ? 'skipped' : 'you: ' + w.v}</span>`;
+  const st = howOf(w.q), why = Coach.why(w.q, w.v), row = `<span class="mq">${w.q.t}</span><span class="ma">${fmtAns(w.q)}</span><span class="my">${w.v === null ? 'skipped' : 'you: ' + w.v}</span>`;
   return st || why ? `<details class="misd"><summary class="mis">${row}<span class="mhow">How? ${icon('right', 13)}</span></summary>${why ? `<div class="ht-w">${why}</div>` : ''}${st ? stepsHTML(st) : ''}</details>` : `<div class="mis">${row}</div>`;
 }).join('')}<p class="mis-n">${icon('coach', 14)} They come back tomorrow, so they stick.</p></div>` : '';
 
@@ -381,7 +407,7 @@ Screens.level = ({ diff, idx, wk }) => {
   const D = diffOf(diff), Lv = LEVELS[diff][idx], NQ = QUESTIONS_PER_LEVEL;
   const par = (Lv.par || D.par) * NQ, day = dayKey();
   const S = makeSession({ title: `${D.name} · <i class="lvw">Level </i>${idx + 1}`, sub: Lv.t, color: D.color, onQuit: () => wk ? go('home') : go('map', diff), again: () => go('level', { diff, idx, wk }) });
-  const trick = trickOf(LEVEL_TRICK[Lv.t]);
+  const trick = trickOf(LEVEL_TRICK[Lv.t]), mixed = MIXED_LEVELS.includes(Lv.t);
   let begun = false;
   const begin = () => {
     if (begun) return;
@@ -402,7 +428,7 @@ Screens.level = ({ diff, idx, wk }) => {
     <div class="intro-badge">${wk ? `${icon('dumbbell', 15)} Workout · part 2 of 3` : `${Lv.final ? icon('trophy', 15) : Lv.cp ? icon('flag', 14) : ''} ${D.name} · ${Lv.ch}`}</div>
     <h2>${Lv.t}</h2>
     <div class="intro-eg">${Lv.cp ? `10 questions from <b>${Lv.ch}</b>` : Lv.final ? 'A bit of everything. Good luck!' : `10 questions like <b>${Lv.g().t}</b>`}</div>
-    ${trick ? `<button class="tiplink" data-act="tip">${icon('bulb', 15)} There is a trick for this: <b>${trick.name}</b></button>` : ''}
+    ${trick ? `<button class="tiplink" data-act="tip">${icon('bulb', 15)} There is a trick for this: <b>${trick.name}</b></button>` : mixed ? `<button class="tiplink" data-act="ways">${icon('fork', 15)} Every sum has its trick. <b>Which way is easiest?</b></button>` : ''}
     <div class="rules">
       <div><span class="stars">${starRow(1, 16)}</span><span>7 right</span></div>
       <div><span class="stars">${starRow(2, 16)}</span><span>9 right</span></div>
@@ -412,7 +438,9 @@ Screens.level = ({ diff, idx, wk }) => {
     <div class="intro-best">${best ? `Your best here: <span class="stars">${starRow(best, 14)}</span>` : tx('Type the answer, then press Enter.', 'Type the answer, then tap ↵')}</div>
   </div>`;
   S.acts.start = begin;
-  S.acts.tip = () => go('trick', { id: trick.id, back: () => go('level', { diff, idx, wk }) });
+  const here = () => go('level', { diff, idx, wk });
+  S.acts.tip = () => go('trick', { id: trick.id, back: here });
+  S.acts.ways = () => go('ways', { back: here });
   return {
     acts: S.acts, dispose: S.dispose, freeze: S.freeze,
     onKey: e => { if (!begun && e.key === 'Enter') { begin(); return true; } return S.onKey(e); },
@@ -711,11 +739,12 @@ function openSettings(start) {
       <h2>Settings</h2>
       <div class="row"><span>${icon('sound', 18)} Sounds</span><button class="switch ${s.sound ? 'on' : ''}" data-act="toggle" data-k="sound" role="switch" aria-checked="${!!s.sound}" aria-label="Sounds"><i></i></button></div>
       <div class="row"><span>${icon('bolt', 18)} Quick answers<small>A right answer goes on by itself, no ${tx('Enter', '↵')} needed</small></span><button class="switch ${s.auto ? 'on' : ''}" data-act="toggle" data-k="auto" role="switch" aria-checked="${!!s.auto}" aria-label="Quick answers"><i></i></button></div>
+      <div class="row"><span>${icon('coach', 18)} Do mistakes again<small>After a mistake you do the sum step by step</small></span><button class="switch ${s.walk ? 'on' : ''}" data-act="toggle" data-k="walk" role="switch" aria-checked="${!!s.walk}" aria-label="Do mistakes again"><i></i></button></div>
       <div class="row"><span>${icon('unlock', 18)} Open all levels<small>Play any level without passing the one before</small></span><button class="switch ${s.unlockAll ? 'on' : ''}" data-act="toggle" data-k="unlockAll" role="switch" aria-checked="${!!s.unlockAll}" aria-label="Open all levels"><i></i></button></div>
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.4</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.5</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -798,6 +827,7 @@ const Global = {
   'practice-topic': el => go('practice', { topic: el.dataset.id }),
   'open-tricks': () => go('tricks'),
   'open-trick': el => go('trick', { id: el.dataset.id }),
+  'open-ways': () => go('ways'),
   'open-coach': () => go('coach'),
   'open-duels': () => go('duels'),
   'open-duel': el => { const D = Duel.find(el.dataset.id); go(D ? (D.mine ? 'duel' : 'duelIn') : 'duels', D && { c: D.c }); },

@@ -19,7 +19,7 @@ const Store = {
       days: {},                                                   // rounds finished per day
       bestStreak: 0,
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
-      settings: { sound: true, unlockAll: false, auto: false, name: '' },            // name = what friends see in a challenge
+      settings: { sound: true, unlockAll: false, auto: false, walk: true, name: '' },      // walk = do a sum again step by step after a mistake; name = what friends see in a challenge
       last: { diff: 'easy' },
       open: {},                                                   // what is not finished yet: daily puzzles { day: { sig, secs, s } }, puzzle levels { 'lv:game:7': { n, helps, secs, sig, s } }, games. Only on this device
       marks: {},                                                  // biggest number wins: tricks learned, workout parts done
@@ -138,6 +138,7 @@ const Store = {
     const m = this.data.mistakes, i = m.findIndex(x => x.t === q.t);
     if (i >= 0) m.splice(i, 1);
     const x = { t: q.t, a: q.a, pre: q.pre, suf: q.suf, cap: q.cap, k: q.k, n: 0, at: dayKey(), due: dayPlus(WAITS[0]) };
+    if (q.tr) x.tr = q.tr;                                       // it came from a trick: it is explained that way
     if (v !== null && v !== undefined) x.v = v;
     m.push(x);
     while (m.length > 60) m.shift();
@@ -318,6 +319,8 @@ const IC = {
   podium: '<path d="M9 21V6h6v15"/><path d="M3 21v-8h6"/><path d="M15 10h6v11"/><path d="M2 21h20"/>',
   approx: '<path d="M4 9.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/><path d="M4 16.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/>',
   bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  steps: '<path d="M3 20h4.5v-5H12v-5h4.5V5H21"/>',
+  fork: '<path d="M12 21v-7"/><path d="M12 14c0-4-6-3-6-9"/><path d="M12 14c0-4 6-3 6-9"/><path d="M3 8l3-3 3 3"/><path d="M15 8l3-3 3 3"/>',
   coach: '<path d="M2 9.5 12 5l10 4.5L12 14 2 9.5z"/><path d="M6 11.4V16c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.6"/><path d="M22 9.5V15"/>',
   medal: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
   dumbbell: '<path d="M6.5 6v12"/><path d="M17.5 6v12"/><path d="M3 9v6"/><path d="M21 9v6"/><path d="M6.5 12h11"/>',

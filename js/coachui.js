@@ -12,7 +12,7 @@ Screens.coach = () => {
     level: () => ({ h: all.length ? 'Nothing to repeat today' : 'No mistakes waiting', p: 'Go on with your next math level.', b: `${diffOf(lv.diff).name} · Level ${lv.idx + 1}`, go: () => go('level', lv) }),
   }[N.kind]();
   const row = x => {
-    const st = explain(x), why = Coach.why(x, x.v), s = Coach.skill(x);
+    const st = howOf(x), why = Coach.why(x, x.v), s = Coach.skill(x);
     return `<details class="misd"><summary class="mis"><span class="mq">${x.t}</span><span class="ma">${fmtAns(x)}</span>${dots3(x.n || 0)}<span class="mw ${Store.isDue(x) ? 'hot' : ''}">${Coach.when(x)}</span></summary>
       <div class="mis-b">${x.v !== undefined ? `<div class="ht-w">You said <b>${x.v}</b>. ${why}</div>` : ''}${st ? stepsHTML(st) : ''}${s ? `<button class="btn ghost sm" data-act="learn" data-id="${s.id}">${icon('bulb', 15)} ${s.name}</button>` : ''}</div></details>`;
   };
@@ -46,7 +46,7 @@ Screens.coach = () => {
 
 /* one thing to learn: the idea, then the player's own mistake step by step */
 Screens.learn = id => {
-  const s = skillOf(id), own = Coach.own(id), T = TOPICS.find(t => t.id === s.topic), x = own.find(q => explain(q) && Coach.why(q, q.v)) || own.find(q => explain(q)) || own[0], st = x && explain(x), why = x && Coach.why(x, x.v);
+  const s = skillOf(id), own = Coach.own(id), T = TOPICS.find(t => t.id === s.topic), x = own.find(q => howOf(q) && Coach.why(q, q.v)) || own.find(q => howOf(q)) || own[0], st = x && howOf(x), why = x && Coach.why(x, x.v);
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${T.color}">
     <div class="gintro lesson">
       <button class="btn ghost sm gback" data-act="open-coach">${icon('left', 16)} Coach</button>

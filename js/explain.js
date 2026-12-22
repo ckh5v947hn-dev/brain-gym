@@ -33,7 +33,7 @@ const Steps = {
       const k = 10 - b % 10;
       if (k <= 3) return [[`${a} + ${b + k}`, a + b + k, 'round up'], [`${a + b + k} − ${k}`, a + b, `${k} too many`]];
     }
-    return this.oneByOne(a, this.parts(b), 1);
+    return this.oneByOne(a, this.parts(b), 1) || this.tens(a, b, 1);
   },
   sub(a, b) {
     if (this.dp(a) || this.dp(b)) return this.scaled(a, b, '−', (x, y) => this.sub(x, y));
@@ -45,7 +45,15 @@ const Steps = {
       if (a > ten) out.push([`From ${ten} up to ${a}`, a - ten], [`${ten - b} + ${a - ten}`, a - b]);
       return out;
     }
-    return this.oneByOne(a, this.parts(b), -1);
+    return this.oneByOne(a, this.parts(b), -1) || this.tens(a, b, -1);
+  },
+  /* 781 + 90 and 419 − 80: only tens, but over the edge of a hundred */
+  tens(a, b, sign) {
+    const t = a % 100 - a % 10, to = sign > 0 ? 100 - t : t;                              // so many tens until the edge
+    if (b >= 100 || b % 10 || b <= to || (sign < 0 && a < 100)) return null;
+    const op = sign > 0 ? '+' : '−', back = sign > 0 ? '−' : '+', edge = a + sign * to;
+    if (b >= 70 || !to) return [[`${a} ${op} 100`, a + sign * 100, 'a round 100'], [`${a + sign * 100} ${back} ${100 - b}`, a + sign * b, `${100 - b} too many${sign > 0 ? '' : ' taken'}`]];
+    return [[`${a} ${op} ${to}`, edge, sign > 0 ? 'up to the hundred' : 'down to the hundred'], [`${edge} ${op} ${b - to}`, a + sign * b, 'the rest']];
   },
   oneByOne(a, parts, sign) {
     if (parts.length < 2) return null;
@@ -112,7 +120,7 @@ const Steps = {
     const q = a / b;
     if (b === 1 || b === 10 || b === 100) return null;
     if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(q)) return null;
-    if (q <= 12) return [[`${b} × ${q}`, a, `what times ${b} is ${a}?`], [`${a} ÷ ${b}`, q]];
+    if (q <= 12) return [[`What times ${b} is ${a}?`, q, `${b} × ${q} = ${a}`]];
     if (b === 2 && a % 20 === 0) return [[`${a / 10} ÷ 2`, a / 20], [`${a / 20} × 10`, q]];
     const ps = this.parts(q).filter(Boolean);
     if (ps.length < 2) return [[`${a / 10} ÷ ${b}`, q / 10], [`${q / 10} × 10`, q]];
@@ -203,8 +211,13 @@ const EXPLAIN = [
   ['#^2 − #^2', (a, b) => [[`${a} − ${b}`, a - b], [`${a} + ${b}`, a + b], [`${a - b} × ${a + b}`, a * a - b * b, 'a shortcut for two squares']]],
   ['#^2', n => Steps.sq(n)],
   ['#^#', (b, e) => Steps.pow(b, e)],
-  ['√#', n => { const r = Math.round(Math.sqrt(n)), t = r - r % 10; return [...(r > 12 && r % 10 ? [[`${t} × ${t}`, t * t, 'too small'], [`${t + 10} × ${t + 10}`, (t + 10) ** 2, `too big. The root ends in ${{ 1: '1 or 9', 4: '2 or 8', 9: '3 or 7', 6: '4 or 6', 5: '5' }[n % 10]}`]] : []), [`${r} × ${r}`, n], [`√${n}`, r]]; }],
-  ['∛#', n => { const r = Math.round(Math.cbrt(n)); return [[`${r} × ${r} × ${r}`, n], [`∛${n}`, r]]; }],
+  ['√#', n => {                                                                          // small ones are the table backwards; bigger ones: the tens, then the last digit
+    const r = Math.round(Math.sqrt(n)), t = r - r % 10;
+    if (r <= 12 || r % 10 === 0) return [[`□ × □ = ${n}, so □`, r, `${r} × ${r} = ${n}`]];
+    const ends = { 1: '1 or 9', 4: '2 or 8', 9: '3 or 7', 6: '4 or 6', 5: '5' }[n % 10];
+    return [[`${t} × ${t}`, t * t, 'too small'], [`${t + 10} × ${t + 10}`, (t + 10) ** 2, 'too big'], [`√${n}`, r, `it ends in ${ends}${n % 5 ? `, and is nearer to ${(r % 10 < 5 ? t : t + 10) ** 2}` : ''}`]];
+  }],
+  ['∛#', n => { const r = Math.round(Math.cbrt(n)); return [[`□ × □ × □ = ${n}, so □`, r, `${r} × ${r} × ${r} = ${n}`]]; }],
   ['# is what % of #?', (a, b) => a * 2 === b ? [[`${a} × 2`, b, 'so it is half'], ['100 ÷ 2', 50]] : a * 4 === b ? [[`${b} ÷ 4`, a, 'so it is a quarter'], ['100 ÷ 4', 25]] : a * 4 === b * 3 ? [[`${b} ÷ 4`, b / 4, '25%'], [`${a} ÷ ${b / 4}`, a * 4 / b, 'how many times 25%'], [`${a * 4 / b} × 25`, a / b * 100]] : [[`${b} ÷ 10`, tidy(b / 10), '10%'], [`${a} ÷ ${tidy(b / 10)}`, tidy(a / b * 10), 'how many times 10%'], [`${tidy(a / b * 10)} × 10`, tidy(a / b * 100)]]],
   ['Increase # by #%', (n, p) => Steps.change(n, p, 1)],
   ['Decrease # by #%', (n, p) => Steps.change(n, p, -1)],
