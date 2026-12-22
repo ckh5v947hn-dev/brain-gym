@@ -1,7 +1,7 @@
 /* Keeps a copy of the app on the phone, so the Home Screen app also opens with no internet.
    Online it always takes the newest files; offline it uses the saved copy. */
-const CACHE = 'braingym-v1';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/util.js', 'js/levels.js', 'js/core.js', 'js/games.js', 'js/ui.js',
+const CACHE = 'braingym-v2';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/util.js', 'js/levels.js', 'js/core.js', 'js/sync.js', 'js/games.js', 'js/ui.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

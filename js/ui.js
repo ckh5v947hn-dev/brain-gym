@@ -479,27 +479,82 @@ function openSettings() {
   if (UI.modal) return;
   const el = document.createElement('div');
   el.className = 'modal-bg';
-  const draw = armed => {
-    const s = Store.data.settings;
-    el.innerHTML = `<div class="modal">
+  let armed = false, view = 'main', typed = '';
+  const draw = () => {
+    const s = Store.data.settings, c = Store.data.sync, on = Sync.on();
+    el.classList.toggle('typing', view === 'join');
+    if (view === 'main') {
+      el.innerHTML = `<div class="modal">
       <h2>Settings</h2>
       <div class="row"><span>${icon('sound', 18)} Sounds</span><button class="switch ${s.sound ? 'on' : ''}" data-act="toggle" data-k="sound"><i></i></button></div>
       <div class="row"><span>${icon('unlock', 18)} Open all levels<small>Play any level without passing the one before</small></span><button class="switch ${s.unlockAll ? 'on' : ''}" data-act="toggle" data-k="unlockAll"><i></i></button></div>
-      <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
+      ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
+      <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
     </div>`;
+    } else if (view === 'sync' && on) {
+      el.innerHTML = `<div class="modal">
+      <h2>Sync devices</h2>
+      <p class="sync-p">Type this code on your other device, in Settings → Sync devices → I have a code.</p>
+      <div class="sync-code">${Sync.pretty(c.code)}</div>
+      <div class="sync-state" id="syncline">${Sync.line()}</div>
+      <div class="sync-btns"><button class="btn ghost" data-act="sync-now">Sync now</button><button class="btn danger" data-act="sync-off">Turn off</button></div>
+      <button class="btn primary" data-act="back">Done</button>
+    </div>`;
+    } else if (view === 'sync') {
+      el.innerHTML = `<div class="modal">
+      <h2>Sync devices</h2>
+      <p class="sync-p">Keeps your levels, stars and scores the same on all your devices. It needs internet now and then.</p>
+      ${c && c.code ? `<button class="btn primary" data-act="sync-again">Turn on again</button>` : `<button class="btn primary" data-act="sync-new">Start on this device</button>`}
+      <button class="btn ghost" data-act="sync-join-view">I have a code</button>
+      <button class="btn ghost sm" data-act="back">Back</button>
+    </div>`;
+    } else {
+      el.innerHTML = `<div class="modal">
+      <h2>Type your code</h2>
+      <p class="sync-p">You find it on your other device, in Settings → Sync devices.</p>
+      <input class="sync-in" id="syncin" placeholder="XXXX-XXXX-XXXX" maxlength="14" value="${typed}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="sync-err" id="syncerr"></div>
+      <button class="btn primary" data-act="sync-join">Use this code</button>
+      <button class="btn ghost sm" data-act="sync-view">Back</button>
+    </div>`;
+      const inp = $('#syncin', el);
+      inp.oninput = () => { typed = Sync.pretty(Sync.clean(inp.value)); inp.value = typed; $('#syncerr', el).textContent = ''; };
+      inp.focus();
+    }
   };
-  let armed = false;
-  draw(false);
+  const join = async () => {
+    const code = Sync.clean(typed), btn = $('[data-act="sync-join"]', el), err = $('#syncerr', el);
+    if (!btn || btn.disabled) return;
+    if (code.length < 12) { err.textContent = 'The code has 12 letters and numbers.'; return; }
+    btn.disabled = true; btn.textContent = 'Checking…';
+    let found = null;
+    try { found = await Sync.exists(code); } catch (e) { found = null; }
+    if (!UI.modal || UI.modal.el !== el || view !== 'join') return;
+    if (found) { Sync.start(code); view = 'sync'; draw(); sfx('ok'); return; }
+    btn.disabled = false; btn.textContent = 'Use this code';
+    err.textContent = found === false ? 'No device uses this code. Check it and try again.' : 'No internet. Try again in a moment.';
+  };
+  draw();
   document.body.appendChild(el);
   el.addEventListener('mousedown', e => { if (e.target === el) closeModal(); });
   UI.modal = {
     el,
     acts: {
-      toggle: b => { const k = b.dataset.k; Store.data.settings[k] = !Store.data.settings[k]; Store.save(); draw(armed); sfx('key'); },
-      reset: () => { if (!armed) { armed = true; draw(true); return; } Store.reset(); armed = false; closeModal(); go('home'); },
+      toggle: b => { const k = b.dataset.k; Store.data.settings[k] = !Store.data.settings[k]; Store.save(); draw(); sfx('key'); },
+      reset: () => { if (!armed) { armed = true; draw(); return; } Store.reset(); armed = false; closeModal(); go('home'); },
       close: () => closeModal(),
+      back: () => { view = 'main'; armed = false; draw(); },
+      'sync-view': () => { view = 'sync'; draw(); },
+      'sync-join-view': () => { view = 'join'; typed = ''; draw(); },
+      'sync-new': () => { Sync.start(Sync.newCode()); view = 'sync'; draw(); },
+      'sync-again': () => { Sync.start(Store.data.sync.code); view = 'sync'; draw(); },
+      'sync-join': () => join(),
+      'sync-now': () => Sync.kick(0),
+      'sync-off': () => { Sync.stop(); view = 'main'; draw(); },
     },
+    join,
+    onSync: () => { const l = $('#syncline', el); if (l && Sync.on()) l.textContent = Sync.line(); },
   };
 }
 
@@ -522,7 +577,12 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (UI.modal) { if (e.key === 'Escape' || e.key === 'Enter') closeModal(); e.preventDefault(); return; }
+  if (UI.modal) {
+    if (e.key === 'Escape') { closeModal(); e.preventDefault(); return; }
+    if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Enter') UI.modal.join(); return; }     // typing the sync code
+    if (e.key === 'Enter') closeModal();
+    e.preventDefault(); return;
+  }
   if (UI.cur.onKey) UI.cur.onKey(e);
   e.preventDefault();            // also stops the Mac "bonk" sound for unused keys
 });
@@ -555,6 +615,7 @@ window.addEventListener('DOMContentLoaded', () => {
   new MutationObserver(fitAll).observe(UI.root, { childList: true, subtree: true, characterData: true });
   window.addEventListener('resize', fitAll);
   go('home');
+  Sync.kick(600);                                                                  // get what the other devices did
   // as a Home Screen app on a phone: keep a copy of the files so it also opens with no internet
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 });

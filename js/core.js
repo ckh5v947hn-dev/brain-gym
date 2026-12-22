@@ -20,6 +20,8 @@ const Store = {
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
       settings: { sound: true, unlockAll: false },
       last: { diff: 'easy' },
+      epoch: 0,                                                   // goes up at every reset, so a reset reaches the other devices
+      sync: null,                                                 // { on, code, id, others, at } once sync was switched on
     };
   },
   load() {
@@ -32,7 +34,7 @@ const Store = {
     if (d && typeof d === 'object') {
       for (const k of Object.keys(b)) {
         if (d[k] === undefined || d[k] === null) continue;
-        b[k] = (typeof b[k] === 'object' && !Array.isArray(b[k])) ? Object.assign(b[k], d[k]) : d[k];
+        b[k] = (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k])) ? Object.assign(b[k], d[k]) : d[k];
       }
     }
     this.data = b;
@@ -41,8 +43,17 @@ const Store = {
     const s = JSON.stringify(this.data);
     if (!window.__NATIVE__) { try { localStorage.setItem(this.key, s); } catch (e) { /* ignore */ } }
     try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.save) window.webkit.messageHandlers.save.postMessage(s); } catch (e) { /* ignore */ }
+    if (typeof Sync !== 'undefined' && !Sync.applying) Sync.kick();      // tell the other devices soon
   },
-  reset() { this.data = this.blank(); this.save(); },
+  reset() {
+    const old = this.data || {};
+    this.data = this.blank();
+    if (old.sync) {                       // with sync: the reset must win over the progress still stored on the other devices
+      this.data.sync = Object.assign({}, old.sync, { others: null });
+      this.data.epoch = (old.epoch || 0) + 1;
+    }
+    this.save();
+  },
 
   starsOf(diff) { return (this.data.levels[diff] || []).reduce((a, b) => a + (b || 0), 0); },
   passedOf(diff) { return (this.data.levels[diff] || []).filter(s => s > 0).length; },
@@ -178,6 +189,7 @@ const IC = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   sound: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
   reset: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
   unlock: '<rect width="16" height="10" x="4" y="11" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>',
 };
 const icon = (name, size = 20, fill = false) =>
