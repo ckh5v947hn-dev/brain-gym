@@ -228,7 +228,7 @@ const GAMES = [
       let n = 0, q = null;
       const pad = ctx.pad({ max: 8 });
       const next = () => {
-        q = tryGen(gen, x => !seen.has(x.t), 40); seen.add(q.t);
+        q = ctx.make(() => tryGen(gen, x => !seen.has(x.t), 40)); seen.add(q.t);
         ctx.stage.innerHTML = qHTML(q); pad.clear(); pad.affix(q.pre, q.suf);
       };
       pad.onInput = v => {
@@ -252,13 +252,16 @@ const GAMES = [
       let n = 0, tries = 0, pair = null, lock = false;
       const cd = ctx.countdown(secs, () => ctx.end({ score: n, answered: tries, correct: n, stats: [['Right', n], ['Wrong', tries - n]] }));
       const next = () => {
-        let best = null;
-        for (let i = 0; i < 60 && !(best && best.rel < 0.3 && i >= 4); i++) {
-          const a = gen(), b = gen();
-          if (a.a === b.a || a.t === b.t) continue;
-          const rel = Math.abs(a.a - b.a) / Math.max(a.a, b.a, 1);
-          if (!best || rel < best.rel) best = { a, b, rel };
-        }
+        const best = ctx.make(() => {
+          let best = null;
+          for (let i = 0; i < 60 && !(best && best.rel < 0.3 && i >= 4); i++) {
+            const a = gen(), b = gen();
+            if (a.a === b.a || a.t === b.t) continue;
+            const rel = Math.abs(a.a - b.a) / Math.max(a.a, b.a, 1);
+            if (!best || rel < best.rel) best = { a, b, rel };
+          }
+          return best;
+        });
         if (!best) return next();
         pair = best; lock = false;
         const card = (s, q) => `<button class="cmpc" data-act="pick" data-s="${s}"><span class="q md">${q.t}</span><em>&nbsp;</em></button>`;
@@ -302,7 +305,7 @@ const GAMES = [
       };
       const finish = () => ctx.end({ score, answered: round, correct: right, stats: [['Chains right', `${right}/${round}`], ['Longest chain', longest ? `${longest} steps` : '-']] });
       const run = () => {
-        ch = makeChain(ctx.d, steps);
+        ch = ctx.make(() => makeChain(ctx.d, steps));
         pad.clear(); pad.mark(null); pad.lock(true); pad.placeholder('…'); hud();
         const frames = [`<small>Start with</small>${ch.start}`, ...ch.ops];
         let i = 0;
@@ -342,8 +345,7 @@ const GAMES = [
       const hud = () => ctx.hud({ score: best, lives, label: 'digits' });
       const cls = () => len > 13 ? 'vlong' : len > 9 ? 'long' : '';
       const run = () => {
-        num = String(R(1, 9));
-        while (num.length < len) { let g; do { g = String(R(0, 9)); } while (g === num[num.length - 1]); num += g; }
+        num = ctx.make(() => { let n = String(R(1, 9)); while (n.length < len) { const g = String(R(0, 9)); if (g !== n[n.length - 1]) n += g; } return n; });
         pad.clear(); pad.mark(null); pad.lock(true); pad.placeholder('…'); pad.max = len; hud();
         const ms = cfg.fast ? 500 + len * 420 : 800 + len * 600;
         ctx.stage.innerHTML = `<div class="mem"><div class="mem-num fit ${cls()}">${num}</div><div class="mem-bar"><i style="animation-duration:${ms}ms"></i></div>
@@ -378,7 +380,7 @@ const GAMES = [
       const pad = ctx.pad({ max: 7, dot: false });
       const hud = () => ctx.hud({ score, label: 'points', text: `${Math.min(i + 1, N)}/${N}` });
       const ask = () => {
-        cur = makeSeq(ctx.d, seen); seen.add(cur.terms.join());
+        cur = ctx.make(() => makeSeq(ctx.d, seen)); seen.add(cur.terms.join());
         ctx.stage.innerHTML = `<div class="seq fit">${cur.terms.map(t => `<span>${t}</span>`).join('')}<span class="seq-q">?</span></div><div class="qcap" id="seqcap">What comes next?</div>`;
         pad.clear(); pad.mark(null); pad.lock(false); t0 = performance.now() - ctx.away; hud();
       };
@@ -414,7 +416,7 @@ const GAMES = [
         h += `<div class="qcap">Fill in the signs.${P.allowed.includes('×') ? ' × and ÷ are done first.' : ''}</div></div>`;
         ctx.stage.innerHTML = h;
       };
-      const fresh = () => { P = makeSigns(ctx.d); fill = P.ops.map(() => null); active = 0; lock = false; draw(); };
+      const fresh = () => { P = ctx.make(() => makeSigns(ctx.d)); fill = P.ops.map(() => null); active = 0; lock = false; draw(); };
       const put = o => {
         if (lock || !P.allowed.includes(o) || active < 0) return;
         fill[active] = o; sfx('key');

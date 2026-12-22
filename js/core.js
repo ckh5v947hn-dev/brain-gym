@@ -19,7 +19,7 @@ const Store = {
       days: {},                                                   // rounds finished per day
       bestStreak: 0,
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
-      settings: { sound: true, unlockAll: false, auto: false },
+      settings: { sound: true, unlockAll: false, auto: false, name: '' },            // name = what friends see in a challenge
       last: { diff: 'easy' },
       open: {},                                                   // what is not finished yet: daily puzzles { day: { sig, secs, s } }, puzzle levels { 'lv:game:7': { n, helps, secs, sig, s } }, games. Only on this device
       marks: {},                                                  // biggest number wins: tricks learned, workout parts done
@@ -30,6 +30,7 @@ const Store = {
       seen: [],                                                   // badges already shown (this device only)
       recent: [],                                                 // games played last, newest first (this device only)
       hist: {},                                                   // { 'game:difficulty': the last 12 scores } (this device only)
+      duels: [],                                                  // challenges with friends, newest first, see duel.js (this device only)
       epoch: 0,                                                   // goes up at every reset, so a reset reaches the other devices
       sync: null,                                                 // { on, code, id, others, at } once sync was switched on
     };
@@ -47,11 +48,13 @@ const Store = {
         b[k] = (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k])) ? Object.assign(b[k], d[k]) : d[k];
       }
     }
-    for (const k of ['mistakes', 'seen', 'recent']) if (!Array.isArray(b[k])) b[k] = [];
+    for (const k of ['mistakes', 'seen', 'recent', 'duels']) if (!Array.isArray(b[k])) b[k] = [];
     for (const k of ['marks', 'topics', 'hist', 'log', 'coach']) if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = {};
     for (const k of Object.keys(b.open)) if (k < dayPlus(-7) || k.startsWith('free:') || !b.open[k] || !b.open[k].s) delete b.open[k];
     for (const k of Object.keys(b.log)) if (k < dayPlus(-15) || !b.log[k] || !b.log[k].t || !b.log[k].g) delete b.log[k];
     b.mistakes = b.mistakes.filter(x => x && typeof x.t === 'string' && x.a !== undefined);
+    b.duels = b.duels.filter(D => D && typeof D.c === 'string' && typeof D.k === 'string' && typeof D.at === 'string' && D.all && typeof D.all === 'object');
+    for (const k of Object.keys(b.open)) if (k.startsWith('vs:') && !b.duels.some(D => 'vs:' + D.c === k && !D.mine)) delete b.open[k];
     const today = 'w:' + dayKey() + ':';
     for (const k of Object.keys(b.marks)) if (k.startsWith('w:') && !k.startsWith(today)) delete b.marks[k];     // old workout parts
     this.data = b;
@@ -293,6 +296,7 @@ const IC = {
   pattern: '<circle cx="6" cy="6" r="3"/><rect x="15" y="3" width="6" height="6" rx="1.4"/><rect x="3" y="15" width="6" height="6" rx="1.4"/><path d="M16.2 16.4a1.9 1.9 0 1 1 2.6 1.9c-.6.3-.8.6-.8 1.2M18 21.4v.1"/>',
   cross: '<rect x="3" y="8.5" width="18" height="7" rx="2"/><rect x="8.5" y="3" width="7" height="18" rx="2"/>',
   fresh: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M17.2 3v7.5M13.5 6.7H21"/>',
+  duel: '<circle cx="8" cy="7.5" r="3.5"/><path d="M1.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15 4.3a3.5 3.5 0 0 1 0 6.4"/><path d="M17.2 14.3a6.2 6.2 0 0 1 5 5.7"/>',
   who: '<circle cx="9" cy="8" r="4"/><path d="M2.5 20.5a6.5 6.5 0 0 1 11-4.7"/><path d="M16 10.8a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8M18.5 18.6v.1"/>',
   scales: '<path d="M12 4v16M8 20.5h8M4 9l16-4"/><path d="M4 9l-2.2 5.5a2.5 2.5 0 0 0 4.4 0zM20 5l-2.2 5.5a2.5 2.5 0 0 0 4.4 0z"/>',
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',

@@ -23,7 +23,7 @@ const kbd = t => `<kbd>${t}</kbd>`;
 const TABS = [['home', 'Home', 'home'], ['games', 'Games', 'games'], ['stats', 'Stats', 'chart']];
 function drawTabs(name) {
   const el = $('#tabs'); if (!el) return;
-  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', coach: 'home', games: 'games', plMap: 'games', stats: 'stats' }[name];
+  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', coach: 'home', duels: 'home', games: 'games', plMap: 'games', stats: 'stats' }[name];
   document.body.classList.toggle('tabbed', !!on);
   el.innerHTML = on ? TABS.map(([id, t, ic]) => `<button class="${id === on ? 'on' : ''}" data-act="nav-${id}">${icon(ic, 22)}<span>${t}</span></button>`).join('') : '';
 }
@@ -106,6 +106,7 @@ Screens.home = () => {
         <div class="wsteps">${steps.map((x, i) => `<span class="wstep ${x.done ? 'done' : i === cur ? 'cur' : ''}"><i>${x.done ? icon('check', 14) : i + 1}</i><span><b>${x.name}</b><small>${x.done ? 'Done' : x.sub}</small></span></span>`).join('')}</div>
         <button class="btn primary big" data-act="workout">${icon('play', 16, true)} ${open === 3 ? 'Start workout' : 'Continue'} ${kbd('Enter')}</button>`;
   UI.root.innerHTML = `<div class="page">${topbar('home')}
+    ${duelBar(true)}
     <section class="hero" style="--acc:${wdone ? D.color : '#8f7bff'}">
       <div class="hero-l">${heroL}
       </div>
@@ -128,6 +129,7 @@ Screens.home = () => {
       <button class="tcard" data-act="open-tricks" style="--acc:#ffd166"><div class="gicon">${icon('bulb', 24)}</div><div class="ttxt"><b>Tricks</b><span>Shortcuts for hard sums</span></div><i class="tmeta">${nTricks} / ${TRICKS.length}</i></button>
       <button class="tcard" data-act="open-coach" style="--acc:#ff7a66"><div class="gicon">${icon('coach', 24)}</div><div class="ttxt"><b>Coach</b><span>${nDue ? 'Repeat your mistakes' : nLearn ? 'Learn from mistakes' : 'Your week and your mistakes'}</span></div><i class="tmeta ${nDue || nLearn ? 'hot' : ''}">${nDue ? nDue + ' today' : nLearn ? nLearn + ' to learn' : icon('check', 13)}</i></button>
     </div>
+    ${duelBar(false)}
 
     <h2 class="sec">Mental math <small>100 levels · do them in your head</small></h2>
     <div class="diffs">${DIFFS.map(d => {
@@ -407,14 +409,14 @@ Screens.level = ({ diff, idx, wk }) => {
   const begin = () => {
     if (begun) return;
     begun = true;
-    const qs = levelSet(diff, idx);
+    const seed = newSeed(), qs = withSeed(seed, () => levelSet(diff, idx));      // the seed: so a friend can get the same questions
     runQuestions(S, qs, {
       caption: i => qs[i].rev ? `<span class="rev">${icon('undo', 13)} From before: ${qs[i].rev}</span>` : '',
       onDone: ({ correct, time, wrong, log }) => {
         const st = correct >= NQ && time <= par ? 3 : correct >= 9 ? 2 : correct >= 7 ? 1 : 0;
         if (wk) Workout.finish(1, day);
         const r = Store.finishLevel(diff, idx, st, time, correct, log);
-        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk });
+        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk, seed });
       },
     });
   };
@@ -472,6 +474,7 @@ Screens.levelResult = r => {
         <button class="btn primary big" data-act="${pAct}">${primary} ${kbd('Enter')}</button>
         ${passed || r.wk ? `<button class="btn ghost" data-act="retry">${icon('undo', 16)} ${passed ? 'Play again' : 'Try again'}</button>` : ''}
         ${pAct !== 'levels' && !r.wk ? `<button class="btn ghost" data-act="levels">All levels</button>` : ''}
+        ${passed && r.seed && !r.wk ? duelLink() : ''}
       </div>
     </div>
   </div>`;
@@ -484,6 +487,7 @@ Screens.levelResult = r => {
     next: () => go('level', { diff: r.diff, idx: r.idx + 1 }),
     nextdiff: () => go('map', nextD.id),
     levels: () => go('map', r.diff),
+    duel: () => duelFrom({ k: 'm', d: di, lv: r.idx + 1, seed: r.seed, mine: Duel.score('m', r.correct, r.time) }),
   };
   return {
     acts,
@@ -568,7 +572,10 @@ function freeClock(S, kind, onSolved, from = 0) {
   show();
 }
 
+/* starts a game with the luck of a seed: the first, second, third … question is the same for everybody who plays this seed, however they answer */
+const startSeeded = (S, G, seed) => { let i = 0; S.make = f => withSeed(seed + ' ' + i++, f); withSeed(seed, () => G.start(S)); };
 Screens.gamePlay = ({ id, d, wk }) => {
+  const seed = newSeed();
   const G = GAMES.find(g => g.id === id), t0 = performance.now(), day = dayKey(), timed = BOARDS.has(id), key = openKey(id, d); let over = false, last = '';
   const S = makeSession({ title: G.name, sub: DIFFS[d].name + (timed ? ' <i class="nar">· against the clock</i>' : ''), color: G.color, how: id, again: () => { over = true; if (!wk) delete Store.data.open[key]; go('gamePlay', { id, d, wk }); }, onQuit: () => { if (wk) go('home'); else go('game', timed ? { id, clock: true } : id); } });
   S.d = d;
@@ -578,9 +585,9 @@ Screens.gamePlay = ({ id, d, wk }) => {
     over = true;
     if (wk) Workout.finish(2, day); else delete Store.data.open[key];
     const r = Store.finishGame(id, d, res.score, res.answered, res.correct, (performance.now() - t0 - S.away) / 1000), to = Auto.on(id) ? Auto.after(id, d, res.score) : null;
-    go('gameResult', { id, d, score: res.score, stats: res.stats || [], before: r.before, isBest: r.isBest, wk, to });
+    go('gameResult', { id, d, score: res.score, stats: res.stats || [], before: r.before, isBest: r.isBest, wk, to, seed });
   };
-  G.start(S);
+  startSeeded(S, G, seed);
   /* a long game stays saved when you leave it */
   const long = !wk && S.keep && S.keep.long, keep = () => {
     if (!long || over) return;
@@ -617,6 +624,7 @@ Screens.gameResult = r => {
         ${moved ? `<button class="btn ghost" data-act="again">${name(r.d)} again</button>` : `<button class="btn ghost" data-act="pick">Change difficulty</button>`}` : `<button class="btn primary big" data-act="${up ? 'up' : 'again'}">${up ? `Try ${name(r.d + 1)}` : 'Play again'} ${kbd('Enter')}</button>
         <button class="btn ghost" data-act="${up ? 'again' : 'pick'}">${up ? 'Play again' : 'Change difficulty'}</button>`}
         <button class="btn ghost" data-act="${r.wk ? 'nav-home' : timed ? 'levels' : 'nav-games'}">${r.wk ? 'Home' : timed ? 'Levels' : 'All games'}</button>
+        ${r.seed && r.score > 0 && !r.wk && r.id !== 'merge' ? duelLink() : ''}
       </div>
     </div>
   </div>`;
@@ -624,7 +632,7 @@ Screens.gameResult = r => {
   if (stars > had || (r.isBest && r.before > 0)) celebrate();
   badgeToasts();
   const page = () => go('game', timed ? { id: r.id, clock: true } : r.id);
-  const acts = { again: () => go('gamePlay', { id: r.id, d: r.d, wk: r.wk }), next: () => go('gamePlay', { id: r.id, d: r.to }), pick: page, up: () => { Store.game(r.id).d = r.d + 1; page(); }, flow: () => Flow.go(), levels: () => go('game', r.id) };
+  const acts = { again: () => go('gamePlay', { id: r.id, d: r.d, wk: r.wk }), next: () => go('gamePlay', { id: r.id, d: r.to }), pick: page, up: () => { Store.game(r.id).d = r.d + 1; page(); }, flow: () => Flow.go(), levels: () => go('game', r.id), duel: () => duelFrom({ k: 'g', id: r.id, d: r.d, seed: r.seed, mine: Duel.score('g', r.score) }) };
   return {
     acts,
     onKey: e => {
@@ -730,7 +738,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.2</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.3</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -814,6 +822,8 @@ const Global = {
   'open-tricks': () => go('tricks'),
   'open-trick': el => go('trick', { id: el.dataset.id }),
   'open-coach': () => go('coach'),
+  'open-duels': () => go('duels'),
+  'open-duel': el => { const D = Duel.find(el.dataset.id); go(D ? (D.mine ? 'duel' : 'duelIn') : 'duels', D && { c: D.c }); },
 };
 
 document.addEventListener('click', e => {
@@ -833,10 +843,14 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Enter') closeModal();
     e.preventDefault(); return;
   }
+  if (e.target && e.target.tagName === 'INPUT') {                                  // typing a name
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.target.blur(); if (TOUCH || e.key === 'Escape') return;
+  }
   if (UI.cur.onKey) UI.cur.onKey(e);
   e.preventDefault();            // also stops the Mac "bonk" sound for unused keys
 });
-document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 
 /* Shrink wide rows (long sums, number tiles, pyramids) so they always fit a narrow screen. */
 function fitAll() {
@@ -872,7 +886,12 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', newDay); window.addEventListener('focus', newDay); setInterval(newDay, 60000);
   new MutationObserver(fitAll).observe(UI.root, { childList: true, subtree: true, characterData: true });
   window.addEventListener('resize', fitAll);
-  go(!Store.data.totals.rounds && !Store.data.sync && !Store.data.settings.met ? 'welcome' : 'home');
+  Duel.tidy();
+  if (!openDuelLink(location.hash)) go(!Store.data.totals.rounds && !Store.data.sync && !Store.data.settings.met ? 'welcome' : 'home');
+  window.addEventListener('hashchange', () => openDuelLink(location.hash));       // a second link while the app is open
+  setTimeout(() => Duel.check(true), 900);                                          // did a friend play?
+  const look = () => { if (!document.hidden) Duel.check(); };
+  document.addEventListener('visibilitychange', look); window.addEventListener('focus', look); window.addEventListener('online', look); setInterval(look, 60000);
   Sync.kick(600);                                                                  // get what the other devices did
   // as a Home Screen app on a phone: keep a copy of the files so it also opens with no internet
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});

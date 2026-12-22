@@ -310,7 +310,7 @@ GAMES.push(
       const cd = ctx.countdown(SHAPE_CFG[ctx.d].secs, () => ctx.end({ score: n, answered: tries, correct: n, stats: [['Right', n], ['Wrong', tries - n]] }));
       const row = parts => parts.map((p, i) => i % 2 ? `<em>${p}</em>` : shapeIc(p)).join('');
       const next = () => {
-        q = makeShapeSum(ctx.d);
+        q = ctx.make(() => makeShapeSum(ctx.d));
         pad.clear(); pad.mark(null); pad.note(''); pad.lock(false);
         ctx.stage.innerHTML = `<div class="shsum">${q.rows.map(r => `<div class="shrow">${row(r.parts)}<em>=</em><b>${r.sum}</b></div>`).join('')}<div class="shrow ask">${row(q.ask)}<em>=</em><b>?</b></div></div>`;
       };
@@ -604,7 +604,7 @@ GAMES.push(
     blurb: 'Turn two cards. Find all the pairs in as few tries as you can.',
     modes: ['6 pairs of pictures', '8 pairs of pictures', '8 pairs: a sum and its answer', '10 pairs: two sums with the same answer'],
     start(ctx) {
-      const cfg = PAIRS_CFG[ctx.d], cards = makePairs(ctx.d), sw = stopwatch(ctx), found = new Set();
+      const cfg = PAIRS_CFG[ctx.d], cards = ctx.make(() => makePairs(ctx.d)), sw = stopwatch(ctx), found = new Set();
       let open = [], tries = 0, lock = false;
       const known = new Set();                                          // cards seen before: a first look costs nothing
       let slips = 0;
@@ -636,7 +636,7 @@ GAMES.push(
     blurb: 'Was it in the same place a few steps ago?',
     modes: ['The same as 1 step ago', 'The same as 2 steps ago', 'The same as 3 steps ago', '2 steps ago: the place and the number'],
     start(ctx) {
-      const cfg = ECHO_CFG[ctx.d], A = makeEcho(cfg.len, cfg.back), B = cfg.dual ? makeEcho(cfg.len, cfg.back) : null, all = A.hits.size + (B ? B.hits.size : 0);
+      const cfg = ECHO_CFG[ctx.d], A = ctx.make(() => makeEcho(cfg.len, cfg.back)), B = cfg.dual ? ctx.make(() => makeEcho(cfg.len, cfg.back)) : null, all = A.hits.size + (B ? B.hits.size : 0);
       let i = -1, hits = 0, wrong = 0, said = [false, false];
       const word = cfg.back === 1 ? '1 step' : `${cfg.back} steps`;
       ctx.stage.innerHTML = `<div class="fgrid echo" style="--n:3">${seqTo(9).map(() => '<div class="fcell"></div>').join('')}</div><div class="qcap">Get ready…</div>`;
@@ -678,7 +678,7 @@ GAMES.push(
     modes: ['1 to 16', '1 to 25', '1 to 36', '1 to 25, and the board keeps changing'],
     start(ctx) {
       const cfg = HUNT_CFG[ctx.d], N = cfg.n, all = N * N, sw = stopwatch(ctx);
-      let at = 1, wrong = 0, order = shuffle(seqTo(all).map(i => i + 1)), over = false;
+      let at = 1, wrong = 0, order = ctx.make(() => shuffle(seqTo(all).map(i => i + 1))), over = false;
       const draw = () => {
         ctx.stage.innerHTML = `<div class="hunt-n">Find <b>${at}</b></div><div class="hunt" style="--n:${N}">${order.map(v => `<button class="hcell ${v < at ? 'done' : ''}" data-act="num" data-v="${v}" tabindex="-1">${v}</button>`).join('')}</div>`;
       };
@@ -693,7 +693,7 @@ GAMES.push(
           ctx.later(() => ctx.end({ score: Math.round(all / t * 60), answered: all + wrong, correct: all, stats: [['Time', `${t.toFixed(1)}s`], ['Wrong taps', wrong]] }), 700);
           return;
         }
-        if (cfg.move) { order = shuffle(order); draw(); } else { el.classList.add('done'); $('.hunt-n b', ctx.stage).textContent = at; }
+        if (cfg.move) { order = ctx.make(() => shuffle(order)); draw(); } else { el.classList.add('done'); $('.hunt-n b', ctx.stage).textContent = at; }
       };
       draw();
     },
@@ -710,7 +710,7 @@ GAMES.push({
     const cd = ctx.countdown(20, () => answer(null));
     const next = () => {
       const x = LADDER[Math.min(79, at)], par = x.l.par || DIFFS[x.d].par;
-      q = tryGen(x.l.g, v => !seen.has(v.t), 40); seen.add(q.t);
+      q = ctx.make(() => tryGen(x.l.g, v => !seen.has(v.t), 40)); seen.add(q.t);
       limit = Math.max(12, Math.round(par * 2.2)); t = par * 0.8;
       ctx.stage.innerHTML = qHTML(q) + `<div class="qcap"><span style="color:${DIFFS[x.d].color}">${DIFFS[x.d].name}</span> · ${x.l.t}</div>`;
       pad.clear(); pad.mark(null); pad.note(''); pad.affix(q.pre, q.suf); pad.lock(false); lock = false;

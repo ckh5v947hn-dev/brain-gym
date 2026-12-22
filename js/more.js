@@ -286,7 +286,7 @@ function makeArrows(d, last) {
 function quickGame(ctx, g) {
   let q = null, n = 0, tries = 0, lock = false, run = 0, top = 0;
   const cd = ctx.countdown(g.secs, () => ctx.end({ score: n, answered: tries, correct: n, stats: [...secsLeftStats(n, tries), ['Best run', top]] }));
-  const next = () => { q = g.make(q); lock = false; ctx.stage.innerHTML = g.draw(q); };
+  const next = () => { q = ctx.make(() => g.make(q)); lock = false; ctx.stage.innerHTML = g.draw(q); };
   const choose = i => {
     const els = $$('.opt', ctx.stage); if (lock || i < 0 || i >= els.length) return;
     lock = true; tries++;
@@ -404,7 +404,7 @@ GAMES.push(
       const place = () => $$('.ball', F).forEach((el, i) => { el.style.left = l[i].x + '%'; el.style.top = l[i].y + '%'; });
       const next = () => {
         v = cfg.v * (1 + Math.min(round, 14) * 0.11); round++; got = new Set(); live = false;
-        l = makeBalls(cfg.n, v); lit = shuffle(seqTo(cfg.n)).slice(0, cfg.m); asked += cfg.m;
+        ctx.make(() => { l = makeBalls(cfg.n, v); lit = shuffle(seqTo(cfg.n)).slice(0, cfg.m); return [l, lit]; }); asked += cfg.m;
         F.innerHTML = l.map((_, i) => `<button class="ball ${lit.includes(i) ? 'lit' : ''}" data-act="ball" data-i="${i}" tabindex="-1"></button>`).join(''); F.classList.remove('ask'); place();
         say(`Remember these <b>${cfg.m}</b>`); sfx('pop'); hud();
         ctx.later(() => { $$('.ball', F).forEach(el => el.classList.remove('lit')); say('Keep your eyes on them'); }, 1700);

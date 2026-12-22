@@ -287,7 +287,7 @@ GAMES.push(
       let q = null, n = 0, tries = 0, lock = false;
       const cd = ctx.countdown(60, () => ctx.end({ score: n, answered: tries, correct: n, stats: secsLeftStats(n, tries) }));
       const next = () => {
-        q = makeClose(ctx.d); lock = false;
+        q = ctx.make(() => makeClose(ctx.d)); lock = false;
         ctx.stage.innerHTML = `${qHTML(q)}<div class="qcap">is about…</div>
           <div class="opts4">${q.options.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o.toLocaleString('en-US')}</b></button>`).join('')}</div>`;
       };
@@ -320,7 +320,7 @@ GAMES.push(
       const cap = t => { $('.qcap', ctx.stage).innerHTML = t; };
       const ready = () => { open = true; cap(cfg.order ? 'Tap them in the same order' : `Tap the ${k} squares`); };
       const run = () => {
-        n = gridSize(cfg.n, k); cells = makeGrid(n, k); got = []; open = false; hud();
+        n = gridSize(cfg.n, k); cells = ctx.make(() => makeGrid(n, k)); got = []; open = false; hud();
         ctx.stage.innerHTML = `<div class="fgrid" style="--n:${n}">${Array.from({ length: n * n }, (_, i) => `<button class="fcell" data-act="cell" data-i="${i}" tabindex="-1"></button>`).join('')}</div><div class="qcap">Watch…</div>`;
         if (cfg.order) {
           const gap = Math.max(420, 640 - k * 20);
@@ -374,7 +374,7 @@ GAMES.push(
           <div class="cbtns"><button class="btn ghost" data-act="undo">${icon('back', 17)} Undo</button><button class="btn primary" data-act="check" ${full && !lock ? '' : 'disabled'}>Check ${kbd('Enter')}</button></div>`;
         ctx.hud({ score, label: 'points', text: `${tx('Code ', '')}${Math.min(round + 1, CODES)}/${CODES}` });
       };
-      const fresh = () => { code = makeCode(cfg); rows = []; cur = Array(cfg.len).fill(null); lock = false; draw(); };
+      const fresh = () => { code = ctx.make(() => makeCode(cfg)); rows = []; cur = Array(cfg.len).fill(null); lock = false; draw(); };
       const over = () => ctx.end({ score, answered: CODES, correct: broke, stats: [['Codes broken', `${broke}/${CODES}`], ['Tries per code', broke ? Math.round(used / broke * 10) / 10 : '-']] });
       const add = c => {
         if (lock || c >= cfg.cols || (!cfg.rep && cur.includes(c))) return;
@@ -504,7 +504,7 @@ GAMES.push(
       let q = null, n = 0, tries = 0, run = 0, top = 0, lock = false;
       const cd = ctx.countdown(60, () => ctx.end({ score: n, answered: tries, correct: n, stats: [...secsLeftStats(n, tries), ['Best run', top]] }));
       const next = () => {
-        q = makeTrap(d, q); lock = false;
+        q = ctx.make(() => makeTrap(d, q)); lock = false;
         const rule = d === 0 ? 'Is the word written in its own color?' : q.ask === 'ink' ? 'Which color is the <b>paint</b>?' : 'Which color does the <b>word</b> say?';
         ctx.stage.innerHTML = `<div class="trap ${d > 1 ? q.ask : ''}"><div class="trule">${rule}</div><div class="tword" style="color:${COLORS[q.ink].c}">${COLORS[q.word].name}</div>
           <div class="topts ${d === 0 ? 'two2' : q.options.length > 4 ? 'six' : ''}">${d === 0 ? `<button class="opt" data-act="pick" data-i="0"><b>No</b></button><button class="opt" data-act="pick" data-i="1"><b>Yes</b></button>` : q.options.map(i => `<button class="opt" data-act="pick" data-i="${i}"><b>${COLORS[i].name}</b></button>`).join('')}</div></div>`;
@@ -538,7 +538,7 @@ GAMES.push(
       let q = null, n = 0, tries = 0, lock = false;
       const cd = ctx.countdown(75, () => ctx.end({ score: n, answered: tries, correct: n, stats: secsLeftStats(n, tries) }));
       const next = () => {
-        q = makeSpin(ctx.d); lock = false;
+        q = ctx.make(() => makeSpin(ctx.d)); lock = false;
         ctx.stage.innerHTML = `<div class="spin"><div class="spin-t">${shSVG(q.shape, 150)}</div><div class="qcap">Which one is this shape, only turned?</div>
           <div class="spin-o o${q.options.length}">${q.options.map((s, i) => `<button class="opt shape" data-act="pick" data-i="${i}">${shSVG(s, 108)}<small>${LETTERS[i]}</small></button>`).join('')}</div></div>`;
       };
@@ -569,7 +569,7 @@ GAMES.push(
       let q = null, n = 0, tries = 0, lock = false;
       const cd = ctx.countdown(LINE_CFG[ctx.d].secs, () => ctx.end({ score: n, answered: tries, correct: n, stats: secsLeftStats(n, tries) }));
       const next = () => {
-        q = makeLineUp(ctx.d); lock = false;
+        q = ctx.make(() => makeLineUp(ctx.d)); lock = false;
         ctx.stage.innerHTML = `<div class="line"><div class="clues">${q.clues.map(c => `<div>${clueText(c, q.n)}</div>`).join('')}</div>
           <div class="line-q">Who came <b>${placeName(q.at, q.n)}</b>?</div>
           <div class="line-o">${q.options.map(p => `<button class="opt" data-act="pick" data-p="${p}"><b>${p}</b></button>`).join('')}</div></div>`;

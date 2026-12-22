@@ -24,6 +24,8 @@ const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() +
 /* the day n days from today (or from a given day), as a key */
 const dayPlus = (n, from) => { const d = from ? new Date(from + 'T12:00') : new Date(); d.setDate(d.getDate() + n); return dayKey(d); };
 const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h; };
+/* a new seed: six letters and numbers that are easy to read */
+const newSeed = () => Array.from({ length: 6 }, () => pick('abcdefghjkmnpqrstuvwxyz23456789')).join('');
 /* runs fn with luck that depends only on the word, so every device gets the same result */
 function withSeed(word, fn) {
   const real = Math.random;

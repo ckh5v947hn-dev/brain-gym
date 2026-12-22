@@ -163,11 +163,11 @@ GAMES.push({
   blurb: 'Tap the picture you have not seen before.',
   modes: ['Pictures in color', 'Pictures without color', 'Shapes that look alike', 'Shapes that look very much alike'],
   start(ctx) {
-    const d = ctx.d, cfg = NEW_CFG[d]; let seen = shuffle(newPool(d)).slice(0, cfg.first), q = null, won = 0, played = 0, lives = 3, lock = true;
+    const d = ctx.d, cfg = NEW_CFG[d]; let seen = ctx.make(() => shuffle(newPool(d)).slice(0, cfg.first)), q = null, won = 0, played = 0, lives = 3, lock = true;
     const hud = () => ctx.hud({ lives, score: won, label: 'rounds' });
     const show = (items, text, off) => { const n = items.length === 3 ? 3 : items.length <= 4 ? 2 : items.length <= 9 ? 3 : 4; ctx.stage.innerHTML = `<div class="nwg" style="--n:${n}">${items.map((k, i) => `<button class="opt" ${off ? 'disabled' : `data-act="pick" data-i="${i}"`} tabindex="-1">${newPic(d, k)}</button>`).join('')}</div><div class="qcap">${text}</div>`; };
     const over = () => ctx.end({ score: won, answered: played, correct: won, stats: [['Rounds', won], ['Pictures seen', seen.length]] });
-    const next = () => { q = makeNew(d, seen); if (!q) { over(); return; } lock = false; show(q.items, `<b>One</b> of them is new. ${tx('Click', 'Tap')} it.`); };
+    const next = () => { q = ctx.make(() => makeNew(d, seen)); if (!q) { over(); return; } lock = false; show(q.items, `<b>One</b> of them is new. ${tx('Click', 'Tap')} it.`); };
     ctx.acts.pick = el => {
       if (lock) return; lock = true; played++;
       const i = +el.dataset.i, ok = i === q.answer, o = $$('.opt', ctx.stage); o[q.answer].classList.add('ok'); seen.push(q.fresh);

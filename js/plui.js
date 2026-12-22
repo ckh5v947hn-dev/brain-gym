@@ -124,13 +124,14 @@ Screens.plResult = r => {
         <button class="btn primary big" data-act="${main[1]}">${main[0]} ${kbd('Enter')}</button>
         ${stars < 3 ? `<button class="btn ghost" data-act="again">${icon('undo', 16)} Play again</button>` : ''}
         ${main[1] === 'map' ? '' : wk ? `<button class="btn ghost" data-act="next">${next ? 'One more level' : 'All levels'}</button>` : '<button class="btn ghost" data-act="map">All levels</button>'}
+        ${wk ? '' : duelLink()}
       </div>
     </div>
   </div>`;
   setTimeout(() => sfx('win'), 200);
   if (tenth || (stars === 3 && r.first)) celebrate();
   badgeToasts();
-  const acts = { flow: () => Flow.go(), next: () => next ? go('plPlay', { id, n: next }) : go('plMap', id), again: () => go('plPlay', { id, n, wk }), map: () => go('plMap', id) };
+  const acts = { flow: () => Flow.go(), next: () => next ? go('plPlay', { id, n: next }) : go('plMap', id), again: () => go('plPlay', { id, n, wk }), map: () => go('plMap', id), duel: () => go('duels', { k: 'b', id, d: Math.min(3, Math.floor((n - 1) / 13)) }) };
   return {
     acts,
     onKey: e => {

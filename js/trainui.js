@@ -55,7 +55,7 @@ const Train = {
       const t = trickOf(a.id);
       return { title: t.name, sub: 'Trick practice', color: TRICK_GROUPS[t.g].color, make: () => makeSet(t.gen, TRICK_N).map(q => { q.k = trickTopic(q); return q; }), quit: () => go('trick', { id: a.id }), hint: i => i < 3 ? t.idea : i === 3 ? 'Now without the reminder.' : '' };
     }
-    if (a.kind === 'fix') return { title: 'Repeat', sub: 'Your mistakes', color: '#ff7a66', make: () => shuffle((a.early ? Store.data.mistakes.slice() : Store.due()).slice(0, 10)), quit: () => go('coach'), hint: (i, q) => backNote(q) };
+    if (a.kind === 'fix') return { title: 'Repeat', sub: 'Your mistakes', color: '#ff7a66', make: () => shuffle((a.early ? Store.data.mistakes.slice(a.last ? -a.last : 0) : Store.due()).slice(0, 10)), quit: () => go('coach'), hint: (i, q) => backNote(q) };
     if (a.kind === 'skill') { const s = skillOf(a.id); return { title: s.name, sub: 'Practice with the coach', color: '#ff7a66', make: () => Coach.set(a.id), quit: () => go('learn', a.id), hint: (i, q) => q.back ? 'You had this one wrong before.' : i < 2 ? s.idea : '' }; }
     const all = a.topic === 'all', T = TOPICS.find(t => t.id === a.topic), D = DIFFS[a.d];
     return { title: all ? 'Everything' : T.name, sub: `Practice · ${D.name}`, color: all ? '#8f7bff' : T.color, make: () => makeSet(all ? poolGen(a.d) : topicGen(a.topic, a.d), 10), quit: () => go('practice') };
@@ -386,7 +386,7 @@ Screens.dailyResult = ({ r, total, first, best, day }) => {
   setTimeout(() => sfx('win'), 200);
   if (isBest || (first && !wrong)) celebrate();
   badgeToasts();
-  return { acts: { share: () => shareText(dailyText(r, total)) }, onKey: e => { if (e.key === 'Enter' || e.key === 'Escape') { go('home'); return true; } return false; } };
+  return { acts: { share: () => shareText(dailyText(r, total)), 'open-fix': () => go('drill', { kind: 'fix', early: true, last: r.wrong.length }) }, onKey: e => { if (e.key === 'Enter' || e.key === 'Escape') { go('home'); return true; } return false; } };
 };
 
 /* ---------- the puzzle of the day ---------- */
