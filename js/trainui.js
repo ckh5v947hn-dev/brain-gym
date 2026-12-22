@@ -389,7 +389,7 @@ function puzzleWeek(day) {
 const shortDay = day => new Date(day + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const dayName = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long' }); };
 Screens.puzzle = arg => {
-  const now = dayKey(), day = arg && arg.day && arg.day < now ? arg.day : now, old = day !== now, P = Puzzle.of(day), G = P.game, t = Puzzle.time(day), best = Puzzle.best(P.id), n = Puzzle.days().length, kept = Puzzle.open(day);
+  const now = dayKey(), day = arg && arg.day && arg.day < now ? arg.day : now, old = day !== now, P = Puzzle.of(day), G = P.game, t = Puzzle.time(day), best = Puzzle.best(P.id), n = Puzzle.days().length, kept = Puzzle.open(day), teach = t === null && !kept && Lesson.fresh(P.id);
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
     <div class="gintro">
       <button class="btn ghost sm gback" data-act="nav-home">${icon('left', 16)} Home</button>
@@ -397,18 +397,19 @@ Screens.puzzle = arg => {
       <div class="gicon big">${icon(G.icon, 40)}</div>
       <h1>${G.name}</h1>
       <p class="gblurb">${old ? (t === null ? `${kept ? '' : 'You missed this one. '}${G.blurb}` : 'Solved.') : t === null ? `Today's puzzle. ${G.blurb}` : 'Solved. A new puzzle comes tomorrow.'}</p>
-      ${t === null ? `${demoHTML(P.id)}<ul class="how">${G.how.slice(0, 2).map(h => `<li>${h}</li>`).join('')}</ul>` : `<div class="res-score"><b>${secs1(t)}</b><span>${old ? 'your time' : 'your time today'}</span></div>`}
+      ${t === null ? `${demoHTML(P.id)}${teach ? '' : Lesson.button(P.id)}` : `<div class="res-score"><b>${secs1(t)}</b><span>${old ? 'your time' : 'your time today'}</span></div>`}
       ${puzzleWeek(day)}
-      ${t === null ? `<button class="btn primary big" data-act="start">${icon('play', 16, true)} ${kept ? 'Go on' : 'Start'} ${kbd('Enter')}</button>` : `<div class="res-btns"><button class="btn primary big" data-act="nav-home">Home ${kbd('Enter')}</button><button class="btn ghost" data-act="more">More ${G.name}</button></div>`}
+      ${t === null ? (teach ? `<button class="btn primary big" data-act="how">${icon('bulb', 18)} Show me how to play ${kbd('Enter')}</button><button class="btn ghost howp" data-act="start">I know it. Start</button>` : `<button class="btn primary big" data-act="start">${icon('play', 16, true)} ${kept ? 'Go on' : 'Start'} ${kbd('Enter')}</button>`) : `<div class="res-btns"><button class="btn primary big" data-act="nav-home">Home ${kbd('Enter')}</button><button class="btn ghost" data-act="more">More ${G.name}</button></div>`}
       <div class="best-line">${kept ? `Your board is saved. The clock stands at <b>${fmtTime(Math.floor(kept.secs))}</b>.` : n ? `${best !== null ? `Your best ${G.name}: <b>${secs1(best)}</b> · ` : ''}${n} puzzle${n === 1 ? '' : 's'} solved` : 'A different game every day of the week.'}</div>
     </div>
   </div>`;
   const start = () => go('puzzlePlay', { day });
-  return { acts: { start, more: () => go('game', P.id), day: el => { sfx('key'); go('puzzle', { day: el.dataset.k }); } }, onKey: e => { if (e.key === 'Enter') { if (t === null) start(); else go('home'); return true; } if (e.key === 'Escape') { go('home'); return true; } return false; } };
+  const how = () => openHow(P.id, { end: 'Start the puzzle', onEnd: start, onClose: () => go('puzzle', arg) });
+  return { acts: { start, how, more: () => go('game', P.id), day: el => { sfx('key'); go('puzzle', { day: el.dataset.k }); } }, onKey: e => { if (e.key === 'Enter') { if (teach) how(); else if (t === null) start(); else go('home'); return true; } if (e.key === 'Escape') { go('home'); return true; } return false; } };
 };
 Screens.puzzlePlay = arg => {
   const day = (arg && arg.day) || dayKey(), P = Puzzle.of(day), G = P.game;
-  const S = makeSession({ title: G.name, sub: `Daily puzzle · ${DIFFS[P.d].name}`, color: G.color, onQuit: () => go('puzzle', { day }) });
+  const S = makeSession({ title: G.name, sub: `Daily puzzle · ${DIFFS[P.d].name}`, color: G.color, how: P.id, onQuit: () => go('puzzle', { day }) });
   $('.play', UI.root).classList.add('oneoff');                               // no skipping
   S.d = P.d; S.end = () => {};
   const kept = Puzzle.open(day); let start = null, sig = 0, last = '';

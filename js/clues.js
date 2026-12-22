@@ -117,7 +117,6 @@ GAMES.push(
   {
     id: 'who', name: 'Who Did It?', tag: 'Logic', cat: 'logic', color: '#ff9340', icon: 'who', unit: 'right',
     blurb: 'Some of them are lying. Find out who did it.',
-    how: ['Read how many tell the truth.', 'Ask yourself: “What if it was Ann?” Then count who would tell the truth.', 'The number must fit. A wrong pick costs 8 seconds.'],
     modes: ['3 people · 2 minutes', '4 people · 2½ minutes', '4 people who talk about each other · 3½ minutes', '5 people · 4½ minutes'],
     start(ctx) {
       quickGame(ctx, {
@@ -129,7 +128,6 @@ GAMES.push(
   {
     id: 'scales', name: 'Scales', tag: 'Logic', cat: 'logic', color: '#3ddc97', icon: 'scales', unit: 'right',
     blurb: 'The heavier side goes down. Which shape weighs the most?',
-    how: ['The same shape always weighs the same.', 'Go step by step: if A is heavier than B, and B is heavier than C, then A is heavier than C.', 'Read the question: heaviest or lightest? A wrong pick costs 6 seconds.'],
     modes: ['3 shapes · 75 seconds', '4 shapes, heaviest or lightest · 90 seconds', '4 shapes, fuller scales · 2½ minutes', '5 shapes, fuller scales · 3½ minutes'],
     start(ctx) {
       quickGame(ctx, {
@@ -163,7 +161,6 @@ function makeNew(d, seen) {
 GAMES.push({
   id: 'fresh', name: "What's New?", tag: 'Memory', cat: 'mem', color: '#ff6fb1', icon: 'fresh', unit: 'rounds',
   blurb: 'Tap the picture you have not seen before.',
-  how: ['First look at a few pictures and remember them.', 'Every round has one new picture. It is an old one from then on.', '3 lives. No hurry.'],
   modes: ['Pictures in color', 'Pictures without color', 'Shapes that look alike', 'Shapes that look very much alike'],
   start(ctx) {
     const d = ctx.d, cfg = NEW_CFG[d]; let seen = shuffle(newPool(d)).slice(0, cfg.first), q = null, won = 0, played = 0, lives = 3, lock = true;

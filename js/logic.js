@@ -282,7 +282,6 @@ GAMES.push(
   {
     id: 'closest', name: 'Close Enough', tag: 'Estimate', color: '#ff7a66', icon: 'approx', unit: 'right',
     blurb: 'Do not work it out. Pick the number that is closest.',
-    how: ['Round the numbers in your head, then pick.', '60 seconds. A wrong pick costs 3 seconds.'],
     modes: ['Plus, minus and small times', '2-digit times, percents', 'Bigger numbers, closer choices', 'Big numbers and square roots'],
     start(ctx) {
       let q = null, n = 0, tries = 0, lock = false;
@@ -311,7 +310,6 @@ GAMES.push(
   {
     id: 'grid', name: 'Flash Grid', tag: 'Memory', color: '#35d7e6', icon: 'grid', unit: 'squares', nomath: true,
     blurb: 'Squares light up. Remember where, then tap them.',
-    how: ['Each pattern you get right adds one more square.', '3 lives. Your score is the biggest pattern you remembered.'],
     modes: ['Starts with 3 squares', 'Starts with 4 on a bigger board', 'Starts with 6 squares', 'They light up one by one. Tap them in that order'],
     start(ctx) {
       const cfg = GRID_CFG[ctx.d];
@@ -358,7 +356,6 @@ GAMES.push(
   {
     id: 'code', name: 'Code Breaker', tag: 'Logic', color: '#ff6fb1', icon: 'key', unit: 'points', nomath: true,
     blurb: 'Find the secret color code. Every try gives you a clue.',
-    how: ['A full dot: right color, right place.', 'A ring: right color, wrong place.', '3 codes. Fewer tries give more points.'],
     modes: ['3 places, 4 colors', '4 places, 5 colors', '4 places, 6 colors', '4 places, 6 colors, a color can be there twice'],
     start(ctx) {
       const cfg = CODE_CFG[ctx.d], CODES = 3;
@@ -413,7 +410,6 @@ GAMES.push(
   {
     id: 'sudoku', name: 'Mini Sudoku', tag: 'Logic', color: '#4da3ff', icon: 'hash', unit: 'solved', nomath: true,
     blurb: 'Small sudokus. No number twice in a row, a column or a box.',
-    how: ['Pick an empty square, then a number.', 'A number that cannot be there turns red.', 'Solve as many as you can before the time is up.'],
     modes: ['4 × 4, an easy start · 2 minutes', '4 × 4, fewer numbers · 2½ minutes', '6 × 6 · 5 minutes', '6 × 6, very few numbers · 7 minutes'],
     start(ctx) {
       const cfg = SUDOKU_CFG[ctx.d], N = cfg.n, peers = sudokuPeers(cfg);
@@ -463,7 +459,6 @@ GAMES.push(
   {
     id: 'lights', name: 'Lights Out', tag: 'Logic', color: '#ffd166', icon: 'power', unit: 'solved', nomath: true,
     blurb: 'Turn every light off. Each tap also flips the lights next to it.',
-    how: ['Think a few taps ahead. The order of the taps does not matter.', 'Tapping the same light twice changes nothing.', 'Stuck? A hint shows you a right tap.'],
     modes: ['3 × 3, 2 or 3 taps · 90 seconds', '3 × 3, 4 or 5 taps · 2 minutes', '4 × 4 · 2½ minutes', '5 × 5 · 3 minutes'],
     start(ctx) {
       const cfg = LIGHTS_CFG[ctx.d];
@@ -503,7 +498,6 @@ GAMES.push(
   {
     id: 'trap', name: 'Color Trap', tag: 'Focus', color: '#b07cff', icon: 'drop', unit: 'right', nomath: true,
     blurb: 'The word says one color, the paint is another. Do not fall for it.',
-    how: ['Read the rule, then answer fast.', '60 seconds. A wrong answer costs 3 seconds.'],
     modes: ['Is the word written in its own color? Yes or no', 'Pick the color of the paint', 'The rule keeps changing: paint or word', '6 colors, the rule and the buttons keep changing'],
     start(ctx) {
       const d = ctx.d;
@@ -539,7 +533,6 @@ GAMES.push(
   {
     id: 'spin', name: 'Spin', tag: 'Space', color: '#3ddc97', icon: 'spin', unit: 'right', nomath: true,
     blurb: 'Turn the shape in your head. Which one is the same?',
-    how: ['The right one is only turned. The others are mirrored or different.', '75 seconds. A wrong pick costs 4 seconds.'],
     modes: ['2 choices, small shapes', '3 choices', '4 choices', '4 choices, bigger shapes'],
     start(ctx) {
       let q = null, n = 0, tries = 0, lock = false;
@@ -571,7 +564,6 @@ GAMES.push(
   {
     id: 'lineup', name: 'Line Up', tag: 'Logic', color: '#ff9340', icon: 'podium', unit: 'right', nomath: true,
     blurb: 'A race is over. Read the clues and work out who came where.',
-    how: ['The clues are always enough to know the answer.', 'A wrong answer costs 5 seconds.'],
     modes: ['3 runners · 90 seconds', '4 runners · 100 seconds', '4 runners, trickier clues · 2 minutes', '5 runners · 3 minutes'],
     start(ctx) {
       let q = null, n = 0, tries = 0, lock = false;

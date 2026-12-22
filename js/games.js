@@ -206,7 +206,6 @@ const GAMES = [
   {
     id: 'sprint', name: 'Sprint', tag: 'Speed', color: '#ff8a4d', icon: 'bolt', unit: 'solved',
     blurb: 'Solve as many as you can before the time runs out.',
-    how: ['The answer is accepted the moment you type it right.', 'A typo costs nothing. Just be fast.'],
     modes: ['60 seconds · easy sums', '60 seconds · medium sums', '90 seconds · hard sums', '120 seconds · extra hard sums'],
     start(ctx) {
       const secs = [60, 60, 90, 120][ctx.d], gen = exprGen(ctx.d), seen = new Set();
@@ -231,7 +230,6 @@ const GAMES = [
   {
     id: 'bigger', name: 'Bigger', tag: 'Speed', color: '#ff6fb1', icon: 'bigger', unit: 'right',
     blurb: 'Two sums. Pick the bigger one. Fast.',
-    how: [tx('Click the bigger side, or press ← or →.', 'Tap the bigger side.'), 'A wrong pick costs 3 seconds.'],
     modes: ['45 seconds · easy sums', '60 seconds · medium sums', '75 seconds · hard sums', '90 seconds · extra hard sums'],
     start(ctx) {
       const secs = [45, 60, 75, 90][ctx.d], gen = exprGen(ctx.d);
@@ -276,7 +274,6 @@ const GAMES = [
   {
     id: 'chain', name: 'Chain', tag: 'Memory', color: '#35d7e6', icon: 'link', unit: 'points',
     blurb: 'Follow the steps in your head, then type the result.',
-    how: ['The steps show one at a time. Nothing stays on screen.', 'Get one right and the next chain is one step longer.', '3 lives, 8 chains.'],
     modes: ['3 steps · plus and minus', '4 steps · with ×', '5 steps · with × and ÷', '6 steps · fast, bigger numbers'],
     start(ctx) {
       const cfg = CHAIN_CFG[ctx.d], ROUNDS = 8;
@@ -321,7 +318,6 @@ const GAMES = [
   {
     id: 'memory', name: 'Memory', tag: 'Memory', color: '#8f7bff', icon: 'eye', unit: 'digits',
     blurb: 'A number flashes. Type it from memory.',
-    how: ['Each right answer adds one more digit.', '3 lives. Your score is the longest number you remembered.'],
     modes: ['Starts at 3 digits', 'Starts at 5 digits', 'Starts at 6 digits · shown faster', 'Type it backwards'],
     start(ctx) {
       const cfg = [{ len: 3 }, { len: 5 }, { len: 6, fast: true }, { len: 4, rev: true }][ctx.d];
@@ -359,7 +355,6 @@ const GAMES = [
   {
     id: 'sequence', name: 'Sequence', tag: 'Logic', color: '#3ddc97', icon: 'trend', unit: 'points',
     blurb: 'Find the rule and type the next number.',
-    how: ['10 number patterns.', 'Faster answers score more. A miss shows you the rule.'],
     modes: ['Simple steps', 'Growing and mixed steps', 'Hidden rules', 'Deep rules'],
     start(ctx) {
       const N = 10, seen = new Set();
@@ -388,7 +383,6 @@ const GAMES = [
   {
     id: 'signs', name: 'Signs', tag: 'Logic', color: '#ffb84d', icon: 'signs', unit: 'solved',
     blurb: 'Put the right signs between the numbers.',
-    how: [tx('Click a sign or press + − * / on the keyboard.', 'Tap a sign to fill the next gap.'), '× and ÷ are worked out first, like in school.', '90 seconds. A wrong try costs 3 seconds.'],
     modes: ['3 numbers · + −', '3 numbers · + − ×', '4 numbers · + − × ÷', '5 numbers · + − × ÷'],
     start(ctx) {
       let solved = 0, tries = 0, P = null, fill = [], active = 0, lock = false;
@@ -438,7 +432,6 @@ const GAMES = [
   {
     id: 'target', name: 'Target 24', tag: 'Logic', color: '#4da3ff', icon: 'target', unit: 'solved',
     blurb: 'Use every number once to make the target.',
-    how: ['Pick a number, a sign, then another number. They join into one.', 'Keep going until one number is left. It must be the target.', 'Stuck? Undo, or Skip to see one way to do it.'],
     modes: ['3 numbers, small target · 2 minutes', '4 numbers, make 24 · 3 minutes', '4 bigger numbers, make 24 · 3 minutes', '5 numbers, big target · 4 minutes'],
     start(ctx) {
       const secs = [120, 180, 180, 240][ctx.d];
@@ -506,7 +499,6 @@ const GAMES = [
   {
     id: 'pyramid', name: 'Pyramid', tag: 'Logic', color: '#ff7a66', icon: 'pyramid', unit: 'solved',
     blurb: 'Each brick is the sum of the two bricks under it.',
-    how: [tx('Click a brick and type its number. Tab or the arrows move on.', 'Tap a brick and type its number.'), 'It is done the moment every brick is right.', tx('Press Enter to check when all bricks are filled.', 'Tap ↵ to check when all bricks are filled.')],
     modes: ['3 rows · 3 minutes', '4 rows · 3 minutes', '5 rows · 4 minutes', '4 rows, you must think ahead · 5 minutes'],
     start(ctx) {
       const secs = [180, 180, 240, 300][ctx.d];

@@ -233,13 +233,14 @@ function makePad(host, o = {}) {
 }
 
 /* again: what "Start again" in the pause menu does (left out where a second try would not be fair) */
-function makeSession({ title, sub, color, onQuit, again }) {
+function makeSession({ title, sub, color, onQuit, again, how }) {
   CLOCK = 'down';
   UI.root.innerHTML = `<div class="play" style="--acc:${color}">
     <header class="ptop">
       <button class="ibtn" data-act="quit" title="${tx('Pause or quit (Esc)', 'Pause or quit')}" aria-label="Pause or quit"><span class="i-x">${icon('x', 20)}</span><span class="i-p">${icon('pause', 18, true)}</span></button>
       <div class="ptitle"><b>${title}</b><span>${sub || ''}</span></div>
       <div class="hud" id="hud"></div>
+      ${how ? `<button class="ibtn hq" data-act="how" title="How to play" aria-label="How to play">?</button>` : ''}
     </header>
     <div class="pbar" id="pbar"></div>
     <main class="stage" id="stage"></main>
@@ -259,7 +260,7 @@ function makeSession({ title, sub, color, onQuit, again }) {
       timers.forEach(t => { clearTimeout(t.id); t.left = Math.max(0, t.left - (S.pauseAt - t.at)); });      // what was being shown gets the rest of its time later
       const el = document.createElement('div');
       el.className = 'pause'; el.dataset.act = 'resume';
-      el.innerHTML = `<div class="pause-card">${icon('pause', 34, true)}<b>Paused</b><span>${S.saved || 'The clock is stopped.'}</span><button class="btn primary big" data-act="resume">Continue ${kbd('Enter')}</button><div class="pause-more">${again ? `<button class="btn ghost" data-act="p-again">${icon('undo', 16)} Start again</button>` : ''}<button class="btn ghost" data-act="p-quit">${icon('x', 16)} Quit</button></div></div>`;
+      el.innerHTML = `<div class="pause-card">${icon('pause', 34, true)}<b>Paused</b><span>${S.saved || 'The clock is stopped.'}</span><button class="btn primary big" data-act="resume">Continue ${kbd('Enter')}</button><div class="pause-more">${how ? `<button class="btn ghost" data-act="how">${icon('bulb', 16)} How to play</button>` : ''}${again ? `<button class="btn ghost" data-act="p-again">${icon('undo', 16)} Start again</button>` : ''}<button class="btn ghost" data-act="p-quit">${icon('x', 16)} Quit</button></div></div>`;
       $('.play', UI.root).appendChild(el);
     },
     resume() {
@@ -323,6 +324,8 @@ function makeSession({ title, sub, color, onQuit, again }) {
   S.acts['p-quit'] = () => onQuit();
   S.acts['p-again'] = () => again && again();
   S.acts.resume = () => S.resume();
+  /* the clock stands still while the lesson is open; without a clock the game goes on right after it */
+  S.acts.how = () => { const was = S.paused; S.freeze(true); const back = () => { if (S.direct && !was) S.resume(); }; openHow(how, { end: 'Back to the game', onEnd: back, onClose: back }); };
   return S;
 }
 
@@ -494,10 +497,11 @@ const NEED = { right: 'Right answers you need for the stars', solved: 'Boards to
 Screens.game = arg => {
   const id = typeof arg === 'string' ? arg : arg.id, wk = typeof arg === 'object' && !!arg.wk;
   const G = GAMES.find(g => g.id === id), st = Store.game(id);
-  let d = clamp(st.d || 0, 0, 3);
+  let d = clamp(st.d || 0, 0, 3), teach = false;
   const calm = () => !wk && !!Store.data.settings.calm && BOARDS.has(id);
   const draw = () => {
     const best = st.best[d] || 0, kept = !wk && Store.data.open[openKey(id, d, calm())];
+    teach = !kept && Lesson.fresh(id);
     UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
       <div class="gintro">
         <button class="btn ghost sm gback" data-act="${wk ? 'nav-home' : 'nav-games'}">${icon('left', 16)} ${wk ? 'Home' : 'Games'}</button>
@@ -507,24 +511,26 @@ Screens.game = arg => {
         <h1>${G.name}</h1>
         <p class="gblurb">${G.blurb}</p>
         ${demoHTML(id)}
-        <ul class="how">${G.how.map(h => `<li>${h}</li>`).join('')}</ul>
+        ${teach ? '' : Lesson.button(id)}
         <div class="seg">${DIFFS.map((x, i) => `<button class="${i === d ? 'on' : ''}" data-act="set-d" data-d="${i}" style="--acc:${x.color}">${x.name}</button>`).join('')}</div>
         <div class="seg-note">${calm() ? G.modes[d].replace(/ · [\d½]+ (minutes|seconds)$/, '') + ' · no clock' : G.modes[d]}</div>
         ${!wk && BOARDS.has(id) ? `<button class="calm ${calm() ? 'on' : ''}" data-act="calm" role="switch" aria-checked="${calm()}">${icon('clock', 15)} ${calm() ? 'No clock. Take your time.' : 'Play without a clock'}<span class="switch ${calm() ? 'on' : ''}"><i></i></span></button>` : ''}
-        <button class="btn primary big" data-act="start">${icon('play', 16, true)} ${kept ? 'Go on' : 'Play'} ${kbd('Enter')}</button>
+        ${teach ? `<button class="btn primary big" data-act="how">${icon('bulb', 18)} Show me how to play ${kbd('Enter')}</button><button class="btn ghost howp" data-act="start">I know it. Play</button>`
+        : `<button class="btn primary big" data-act="start">${icon('play', 16, true)} ${kept ? 'Go on' : 'Play'} ${kbd('Enter')}</button>`}
         ${kept ? `<div class="kept"><span>${calm() ? 'Your board is saved.' : `Your game is saved at <b>${kept.score.toLocaleString('en-US')}</b> ${G.unit}.`}</span><button class="btn ghost sm" data-act="anew">New ${calm() ? 'board' : 'game'}</button></div>` : ''}
         ${calm() ? '' : spark(id, d)}
         ${calm() ? '<div class="best-line">Boards without a clock have no score.</div>' : `<div class="goals">${GOALS[id][d].map((v, i) => `<span class="${best >= v ? 'got' : ''}"><span class="stars">${starRow(i + 1, 13)}</span>${v.toLocaleString('en-US')}</span>`).join('')}</div>
-        <div class="best-line">${best ? `Your best on ${DIFFS[d].name}: <b>${best.toLocaleString('en-US')} ${G.unit}</b>` : NEED[G.unit] || `This is what the stars take (${G.unit})`}</div>`}
+        <div class="best-line">${best ? `Your best on ${DIFFS[d].name}: <b>${best.toLocaleString('en-US')} ${G.unit}</b>` : ({ sprint: 'Sums to solve for the stars', signs: 'Sums to solve for the stars', symbols: 'Puzzles to solve for the stars', target: 'Puzzles to solve for the stars' }[id] || NEED[G.unit]) || `This is what the stars take (${G.unit})`}</div>`}
       </div>
     </div>`;
   };
   draw();
   const start = () => { st.d = d; Store.save(true); go('gamePlay', { id, d, wk }); };
+  const how = () => openHow(id, { end: `Play ${DIFFS[d].name}`, onEnd: start, onClose: draw });
   return {
-    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, calm: () => { Store.data.settings.calm = !Store.data.settings.calm; Store.save(); sfx('key'); draw(); }, start, anew: () => { delete Store.data.open[openKey(id, d, calm())]; start(); } },
+    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, calm: () => { Store.data.settings.calm = !Store.data.settings.calm; Store.save(); sfx('key'); draw(); }, start, how, anew: () => { delete Store.data.open[openKey(id, d, calm())]; start(); } },
     onKey: e => {
-      if (e.key === 'Enter') { start(); return true; }
+      if (e.key === 'Enter') { if (teach) how(); else start(); return true; }
       if (e.key === 'Escape') { go(wk ? 'home' : 'games'); return true; }
       if (e.key === 'ArrowRight' && d < 3) { d++; draw(); return true; }
       if (e.key === 'ArrowLeft' && d > 0) { d--; draw(); return true; }
@@ -558,7 +564,7 @@ function freeClock(S, kind, onSolved, from = 0) {
 Screens.gamePlay = ({ id, d, wk }) => {
   const G = GAMES.find(g => g.id === id), t0 = performance.now(), day = dayKey();
   const calm = !wk && Store.data.settings.calm && BOARDS.has(id), key = openKey(id, d, calm); let over = false, last = '';
-  const S = makeSession({ title: G.name, sub: DIFFS[d].name + (calm ? ' · no clock' : ''), color: G.color, again: () => { over = true; if (!wk) delete Store.data.open[key]; go('gamePlay', { id, d, wk }); }, onQuit: () => {
+  const S = makeSession({ title: G.name, sub: DIFFS[d].name + (calm ? ' · no clock' : ''), color: G.color, how: id, again: () => { over = true; if (!wk) delete Store.data.open[key]; go('gamePlay', { id, d, wk }); }, onQuit: () => {
     if (calm && S.solved) {
       const n = S.solved;
       toast(`<span class="bic">${icon(G.icon, 20)}</span><span><small>${G.name}</small><b>${n} board${n === 1 ? '' : 's'} solved</b></span>`, G.color);
@@ -730,7 +736,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.0.1</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.1</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -827,6 +833,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (UI.modal) {
+    if (UI.modal.onKey) { UI.modal.onKey(e); e.preventDefault(); return; }      // a lesson
     if (e.key === 'Escape') { closeModal(); e.preventDefault(); return; }
     if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Enter') UI.modal.join(); return; }     // typing the sync code
     if (e.key === 'Enter') closeModal();

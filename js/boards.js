@@ -258,7 +258,6 @@ GAMES.push(
   {
     id: 'crowns', name: 'Crowns', tag: 'Logic', cat: 'logic', color: '#ffd166', icon: 'crown', unit: 'solved',
     blurb: 'One crown in every row, every column and every color.',
-    how: ['Crowns never touch, not even at a corner.', `${tx('Click', 'Tap')} for a cross (surely empty), ${tx('click', 'tap')} again for a crown.`, 'You never have to guess.'],
     modes: ['5 × 5 · 2½ minutes', '6 × 6 · 3½ minutes', '7 × 7 · 5 minutes', '8 × 8 · 7 minutes'],
     start(ctx) {
       const cfg = CROWN_CFG[ctx.d], N = cfg.n;
@@ -303,7 +302,6 @@ GAMES.push(
   {
     id: 'suns', name: 'Sun and Moon', tag: 'Logic', cat: 'logic', color: '#ff9340', icon: 'sun', unit: 'solved',
     blurb: 'Fill the board with suns and moons.',
-    how: ['Every row and column has as many suns as moons.', 'Never three of the same next to each other.', '“=” means the same on both sides, “×” means different.'],
     modes: ['4 × 4 · 2 minutes', '6 × 6 · 3 minutes', '6 × 6, fewer hints on the board · 4 minutes', '8 × 8 · 7 minutes'],
     start(ctx) {
       const cfg = SUN_CFG[ctx.d], N = cfg.n;
@@ -338,8 +336,7 @@ GAMES.push(
   },
   {
     id: 'mines', name: 'Mines', tag: 'Logic', cat: 'logic', color: '#35d7e6', icon: 'mine', unit: 'cleared',
-    blurb: 'Open every safe square. The numbers tell where the mines are.',
-    how: ['A “2” touches exactly 2 mines, corners count too.', `${tx('Right-click', 'Hold')} a square to put a flag on it, or switch to flags.`, `You never have to guess. A mine costs ${MINE_COST} seconds.`],
+    blurb: 'Some squares hide a mine. Find them, and open all the others.',
     modes: ['6 × 6, 6 mines · 2 minutes', '8 × 8, 11 mines · 3 minutes', '9 × 9, 16 mines · 4½ minutes', '10 × 10, 22 mines · 6½ minutes'],
     start(ctx) {
       const cfg = MINE_CFG[ctx.d], N = cfg.n;
@@ -406,7 +403,6 @@ GAMES.push(
   {
     id: 'out', name: 'Way Out', tag: 'Logic', cat: 'logic', color: '#ff5468', icon: 'exit', unit: 'solved',
     blurb: 'Slide the blocks away so the red one can leave.',
-    how: ['Drag a block. It only slides along its own line.', 'The red block leaves on the right.', 'Every board shows the least number of moves.'],
     modes: ['Up to 5 moves · 2½ minutes', 'Up to 10 moves · 4 minutes', '13 moves and more · 5½ minutes', '20 moves and more · 8 minutes'],
     start(ctx) {
       const cfg = OUT_CFG[ctx.d], order = shuffle(seqTo(OUT_BOARDS[ctx.d].length));

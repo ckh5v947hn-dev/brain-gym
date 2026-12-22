@@ -74,7 +74,6 @@ function crossWhy(P, val, left) {
 GAMES.push({
   id: 'cross', name: 'Number Cross', tag: 'Numbers', cat: 'num', color: '#b07cff', icon: 'cross', unit: 'solved',
   blurb: 'A crossword of sums. Put every tile in its place.',
-  how: ['Every row and every column is a sum.', 'Pick an empty square, then a tile. Each tile is used once.', `${tx('Click', 'Tap')} a tile on the board to take it back.`],
   modes: ['4 tiles, small numbers · 2 minutes', '5 tiles · 3 minutes', '6 tiles, with × · 4½ minutes', '7 tiles, with × and ÷ · 6½ minutes'],
   start(ctx) {
     const cfg = CROSS_CFG[ctx.d];

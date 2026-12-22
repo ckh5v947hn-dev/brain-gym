@@ -303,7 +303,6 @@ GAMES.push(
   {
     id: 'symbols', name: 'Shape Sums', tag: 'Numbers', cat: 'num', color: '#ff5d8f', icon: 'shapes', unit: 'solved',
     blurb: 'Every shape hides a number. Find them out.',
-    how: ['The same shape is always the same number.', 'Start with the row that has only one unknown shape.', 'A wrong answer costs 5 seconds.'],
     modes: ['2 shapes · 90 seconds', '3 shapes · 100 seconds', '3 shapes, with × and tricky pairs · 2 minutes', '4 shapes · 2½ minutes'],
     start(ctx) {
       let q = null, n = 0, tries = 0;
@@ -331,7 +330,6 @@ GAMES.push(
   {
     id: 'cages', name: 'Cages', tag: 'Numbers and logic', cat: 'num', color: '#ffb84d', icon: 'cage', unit: 'solved',
     blurb: 'Fill the board so that every cage makes its number.',
-    how: ['No number twice in a row or a column.', '“6+” means: the numbers in this cage add up to 6.', 'With − and ÷ the order does not matter.'],
     modes: ['3 × 3, only plus · 2 minutes', '4 × 4, plus and minus · 3½ minutes', '4 × 4, all four signs · 4 minutes', '5 × 5, all four signs · 7 minutes'],
     start(ctx) {
       const cfg = CAGE_CFG[ctx.d], N = cfg.n;
@@ -382,7 +380,6 @@ GAMES.push(
   {
     id: 'merge', name: 'Merge', tag: 'Numbers', cat: 'num', color: '#ff9340', icon: 'merge', unit: 'points',
     blurb: 'Slide the tiles. Two of the same become one, twice as big.',
-    how: [tx('Use the arrow keys, or drag with the mouse.', 'Swipe up, down, left or right.'), 'After every move a new tile appears.', 'No clock. You can take back a move 3 times.'],
     modes: ['5 × 5, lots of room', '4 × 4, the classic', '4 × 4, with a stone in the way', '3 × 3, very tight'],
     start(ctx) {
       const cfg = MERGE_CFG[ctx.d], N = cfg.n;
@@ -451,7 +448,6 @@ GAMES.push(
   {
     id: 'path', name: 'One Line', tag: 'Logic', cat: 'logic', color: '#8f7bff', icon: 'path', unit: 'solved',
     blurb: 'Draw one line through every square, with the numbers in order.',
-    how: ['Start at 1 and drag. End at the biggest number.', 'Every square must be used, and only once.', 'Drag back, or tap the line, to change your mind.'],
     modes: ['4 × 4 · 90 seconds', '5 × 5 · 2 minutes', '6 × 6 · 3 minutes', '7 × 7 · 4 minutes'],
     start(ctx) {
       const cfg = LINE1_CFG[ctx.d], N = cfg.n;
@@ -516,7 +512,6 @@ GAMES.push(
   {
     id: 'pixels', name: 'Pixels', tag: 'Logic', cat: 'logic', color: '#35d7e6', icon: 'pixels', unit: 'solved',
     blurb: 'The numbers tell which squares to fill. Uncover the picture.',
-    how: ['“3 1” means: 3 filled squares in a row, a gap, then 1 more.', `${tx('Click', 'Tap')} to fill, ${tx('click', 'tap')} again for a cross (surely empty).`, 'You never have to guess.'],
     modes: ['5 × 5 · 2 minutes', '5 × 5, more gaps · 2 minutes', '7 × 7 · 4 minutes', '8 × 8 · 6 minutes'],
     start(ctx) {
       const cfg = PIX_CFG[ctx.d], N = cfg.n;
@@ -566,7 +561,6 @@ GAMES.push(
   {
     id: 'pour', name: 'Pour', tag: 'Logic', cat: 'logic', color: '#4da3ff', icon: 'tube', unit: 'solved',
     blurb: 'Pour the colors until every tube holds just one.',
-    how: ['Pick a tube, then the tube to pour into.', 'You can only pour onto the same color or into an empty tube.', 'Undo as often as you like.'],
     modes: ['3 colors · 2 minutes', '5 colors · 3 minutes', '7 colors · 4 minutes', '9 colors · 5 minutes'],
     start(ctx) {
       const cfg = POUR_CFG[ctx.d];
@@ -608,7 +602,6 @@ GAMES.push(
   {
     id: 'pairs', name: 'Pairs', tag: 'Memory', cat: 'mem', color: '#ff6fb1', icon: 'cards', unit: 'points',
     blurb: 'Turn two cards. Find all the pairs in as few tries as you can.',
-    how: ['The board is worth 100 points if you never miss.', 'On Hard, a sum and its answer are a pair.'],
     modes: ['6 pairs of pictures', '8 pairs of pictures', '8 pairs: a sum and its answer', '10 pairs: two sums with the same answer'],
     start(ctx) {
       const cfg = PAIRS_CFG[ctx.d], cards = makePairs(ctx.d), sw = stopwatch(ctx), found = new Set();
@@ -641,7 +634,6 @@ GAMES.push(
   {
     id: 'echo', name: 'Echo', tag: 'Memory', cat: 'mem', color: '#3ddc97', icon: 'echo', unit: '%',
     blurb: 'Was it in the same place a few steps ago?',
-    how: [`Squares light up one after another. ${tx('Press Space', 'Tap “Same”')} when it repeats.`, 'Do nothing when it does not.', 'This one is hard for everybody. Do not worry about misses.'],
     modes: ['The same as 1 step ago', 'The same as 2 steps ago', 'The same as 3 steps ago', '2 steps ago: the place and the number'],
     start(ctx) {
       const cfg = ECHO_CFG[ctx.d], A = makeEcho(cfg.len, cfg.back), B = cfg.dual ? makeEcho(cfg.len, cfg.back) : null, all = A.hits.size + (B ? B.hits.size : 0);
@@ -683,7 +675,6 @@ GAMES.push(
   {
     id: 'hunt', name: 'Number Hunt', tag: 'Focus', cat: 'focus', color: '#ffd166', icon: 'search', unit: 'a minute',
     blurb: 'Tap the numbers in order, as fast as you can.',
-    how: ['Look at the middle of the board and use the corners of your eyes.', 'A wrong tap adds 1 second.', 'Your score: how many numbers you would find in a minute.'],
     modes: ['1 to 16', '1 to 25', '1 to 36', '1 to 25, and the board keeps changing'],
     start(ctx) {
       const cfg = HUNT_CFG[ctx.d], N = cfg.n, all = N * N, sw = stopwatch(ctx);
@@ -712,7 +703,6 @@ GAMES.push(
 GAMES.push({
   id: 'climb', name: 'Climb', tag: 'Endurance', cat: 'num', color: '#5ad1a5', icon: 'climb', unit: 'steps',
   blurb: 'Every right answer makes the next one harder. How high can you get?',
-  how: ['A right answer takes you up. A fast one takes you up twice.', 'Every question has its own clock.', 'Three mistakes and the climb is over.'],
   modes: ['Starts at the bottom', 'Starts at Medium', 'Starts at Hard', 'Starts at Extra Hard'],
   start(ctx) {
     const from = ctx.d * 20; let at = from, top = from, lives = 3, score = 0, right = 0, tries = 0, q = null, limit = 0, t = 0, lock = false;

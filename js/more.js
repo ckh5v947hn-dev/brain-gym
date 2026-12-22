@@ -306,7 +306,6 @@ GAMES.push(
   {
     id: 'connect', name: 'Connect', tag: 'Logic', cat: 'logic', color: '#ff5d6c', icon: 'connect', unit: 'solved',
     blurb: 'Join the pairs with lines and fill the whole board.',
-    how: ['Drag from a dot to the other dot with the same number.', 'Lines never cross.', 'Every square must be used.'],
     modes: ['5 × 5 · 2 minutes', '6 × 6 · 3 minutes', '7 × 7 · 4 minutes', '8 × 8 · 6 minutes'],
     start(ctx) {
       const cfg = CONNECT_CFG[ctx.d], N = cfg.n;
@@ -372,7 +371,6 @@ GAMES.push(
   {
     id: 'pattern', name: 'Patterns', tag: 'Logic', cat: 'logic', color: '#4da3ff', icon: 'pattern', unit: 'right',
     blurb: 'Find the rule. Which picture is missing?',
-    how: ['Look along the rows, then down the columns.', 'Check one thing at a time: shape, color, filling, how many.', 'A wrong pick costs 6 seconds.'],
     modes: ['2 easy rules · 75 seconds', '2 rules · 90 seconds', '3 rules · 2 minutes', 'Up to 4 rules · 3 minutes'],
     start(ctx) {
       quickGame(ctx, {
@@ -384,7 +382,6 @@ GAMES.push(
   {
     id: 'cubes', name: 'Cube Count', tag: 'Space', cat: 'num', color: '#35d7e6', icon: 'cube', unit: 'right',
     blurb: 'How many cubes are in the pile?',
-    how: ['No cube floats. Under a high cube there are more cubes.', 'Count tower by tower, or floor by floor.', 'A wrong answer costs 4 seconds.'],
     modes: ['Up to 7 cubes · 75 seconds', 'Up to 16 cubes · 75 seconds', 'Up to 24 cubes · 90 seconds', 'Up to 42 cubes · 2 minutes'],
     start(ctx) {
       quickGame(ctx, {
@@ -397,7 +394,6 @@ GAMES.push(
   {
     id: 'track', name: 'Keep Track', tag: 'Focus', cat: 'focus', color: '#3ddc97', icon: 'balls', unit: 'rounds',
     blurb: 'Some balls light up. Do not lose them when they all move.',
-    how: ['Look at the middle and keep all of them in the corner of your eye.', 'When they stop, tap the ones that were lit.', 'It gets faster. You have 3 lives.'],
     modes: ['Follow 2 of 6', 'Follow 3 of 8', 'Follow 4 of 10', 'Follow 5 of 12'],
     start(ctx) {
       const cfg = TRACK_CFG[ctx.d];
@@ -442,7 +438,6 @@ GAMES.push(
   {
     id: 'switch', name: 'Switch', tag: 'Focus', cat: 'focus', color: '#ff9340', icon: 'swap', unit: 'right',
     blurb: 'The color of the card tells you the question. It keeps changing.',
-    how: [`Answer yes or no${tx(' with the arrow keys', '')}.`, 'Look at the color first, then at the number.', '60 seconds. A wrong answer costs 3 seconds.'],
     modes: ['2 questions, written on the card', '2 questions, bigger numbers', '3 questions', '4 questions'],
     start(ctx) {
       const d = ctx.d, k = SWITCH_CFG[d].rules;
@@ -457,7 +452,6 @@ GAMES.push(
   {
     id: 'arrows', name: 'Arrows', tag: 'Focus', cat: 'focus', color: '#4da3ff', icon: 'arrows', unit: 'right',
     blurb: 'Which way does the middle arrow point? The others try to trick you.',
-    how: ['Look only at the arrow in the middle.', tx('Press the arrow keys, or click.', 'Tap an arrow, or swipe that way.'), '60 seconds. A wrong answer costs 2 seconds.'],
     modes: ['Left or right', 'Up, down, left or right', 'A red arrow means the other way', 'Three colors, three rules, and more mess'],
     start(ctx) {
       const d = ctx.d, dirs = d ? [0, 3, 1, 2] : [3, 1];
