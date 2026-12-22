@@ -177,8 +177,8 @@ const Coach = {
     if (p) return { kind: 'learn', id: p.s.id, n: p.list.length };
     const now = this.sum(0), weak = this.weak(now);
     if (weak) return { kind: 'topic', id: weak };
-    const shelf = CATS.filter(c => GAMES.some(g => g.cat === c.id) && !now.g[c.id]);
-    if (now.rounds >= 5 && shelf.length) { const c = shelf[strHash(dayKey()) % shelf.length], l = GAMES.filter(g => g.cat === c.id).sort((a, b) => Store.game(a.id).plays - Store.game(b.id).plays); return { kind: 'game', id: l[0].id, shelf: c }; }
+    const shelf = CATS.filter(c => GAMES.some(g => g.cat === c.id && !isOut(g.id)) && !now.g[c.id]);
+    if (now.rounds >= 5 && shelf.length) { const c = shelf[strHash(dayKey()) % shelf.length], l = GAMES.filter(g => g.cat === c.id && !isOut(g.id)).sort((a, b) => Store.game(a.id).plays - Store.game(b.id).plays); return { kind: 'game', id: l[0].id, shelf: c }; }
     return { kind: 'level' };
   },
 };

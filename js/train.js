@@ -44,13 +44,18 @@ const Auto = {
   },
 };
 
+/* a game the player does not want to see any more (see Find in plus.js) */
+const isOut = id => Store.markOf('nx:' + id) % 2 === 1;
+
 /* ---------- today's workout: warm-up, the next level, the game of the day ---------- */
 const Workout = {
   key(i, day) { return 'w:' + (day || dayKey()) + ':' + i; },
   /* another shelf every day, and every game of a shelf gets its turn */
   game(day) {
     const [y, m, d] = (day || dayKey()).split('-').map(Number), n = Math.round(Date.UTC(y, m - 1, d) / 864e5), l = GAMES.filter(g => g.cat === ['num', 'logic', 'mem', 'focus'][n % 4]);
-    return l[Math.floor(n / 4) % l.length];
+    const at = Math.floor(n / 4) % l.length;
+    for (let i = 0; i < l.length; i++) { const g = l[(at + i) % l.length]; if (!isOut(g.id)) return g; }      // not a game that was voted away: then it is the next one's turn
+    return l[at];
   },
   steps() {
     const next = Store.nextLevel(), D = DIFFS.find(x => x.id === next.diff), g = this.game();
@@ -143,6 +148,7 @@ const Badges = {
       easy: Store.passedOf('easy'), medium: Store.passedOf('medium'), hard: Store.passedOf('hard'), extra: Store.passedOf('extra'),
       streak: Math.max(s.bestStreak || 0, Store.streak()),
       workouts: Workout.count(), tricks: tricksLearned(), ways: Store.markOf('way:best'),
+      green: Store.markOf('tt:top'), hidden: Object.keys(s.marks).filter(k => k.startsWith('hd:')).length,
       games: GAMES.filter(g => (s.games[g.id] || {}).plays > 0).length,
       daily: Daily.days().length,
       score: Check.best(),
@@ -197,6 +203,10 @@ const Badges = {
     { id: 'ms40',    name: 'Score 40',        desc: 'Reach 40 in the math check', icon: 'target',  color: '#8f7bff', k: 'score',    n: 40 },
     { id: 'ms75',    name: 'Score 75',        desc: 'Reach 75 in the math check', icon: 'target',  color: '#8f7bff', k: 'score',    n: 75 },
     { id: 'tile',    name: 'Tile 512',        desc: 'Make a 512 tile in Merge',  icon: 'merge',    color: '#ff9340', k: 'tile',     n: 512 },
+    { id: 'tt33',    name: 'Half green',      desc: 'Turn 33 times table sums green', icon: 'table', color: '#3ddc97', k: 'green', n: 33 },
+    { id: 'tt66',    name: 'All green',       desc: 'Turn the whole times table green', icon: 'table', color: '#3ddc97', k: 'green', n: 66 },
+    { id: 'hd1',     name: 'Eyes closed',     desc: 'Pass a level with sums that disappear', icon: 'eyeoff', color: '#8f7bff', k: 'hidden', n: 1 },
+    { id: 'hd10',    name: 'All in your head', desc: 'Pass 10 levels with sums that disappear', icon: 'eyeoff', color: '#8f7bff', k: 'hidden', n: 10 },
     { id: 'digits',  name: '9 digits',        desc: 'Remember 9 digits in Memory', icon: 'eye',    color: '#8f7bff', k: 'digits',   n: 9 },
     { id: 'echo',    name: 'Elephant',        desc: 'Reach 80% in Echo on Medium', icon: 'echo',     color: '#3ddc97', k: 'echo',     n: 80 },
     { id: 'hunt',    name: 'Eagle eye',       desc: 'Find 60 a minute in Number Hunt', icon: 'search', color: '#ffd166', k: 'hunt', n: 60 },

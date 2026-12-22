@@ -57,6 +57,7 @@ const Train = {
     }
     if (a.kind === 'fix') return { title: 'Repeat', sub: 'Your mistakes', color: '#ff7a66', make: () => shuffle((a.early ? Store.data.mistakes.slice(a.last ? -a.last : 0) : Store.due()).slice(0, 10)), quit: () => go('coach'), hint: (i, q) => backNote(q) };
     if (a.kind === 'skill') { const s = skillOf(a.id); return { title: s.name, sub: 'Practice with the coach', color: '#ff7a66', make: () => Coach.set(a.id), quit: () => go('learn', a.id), hint: (i, q) => q.back ? 'You had this one wrong before.' : i < 2 ? s.idea : '' }; }
+    if (a.kind === 'tables') return { title: 'Times table', sub: 'What is not green yet', color: '#3ddc97', make: () => Tables.round(), quit: () => { Store.save(); go('tables', { back: a.back }); }, hint: (i, q) => q.again ? `<span class="rev">${icon('undo', 13)} Once more</span>` : '' };
     const all = a.topic === 'all', T = TOPICS.find(t => t.id === a.topic), D = DIFFS[a.d];
     return { title: all ? 'Everything' : T.name, sub: `Practice · ${D.name}`, color: all ? '#8f7bff' : T.color, make: () => makeSet(all ? poolGen(a.d) : topicGen(a.topic, a.d), 10), quit: () => go('practice') };
   },
@@ -69,15 +70,18 @@ Screens.drill = a => {
   const begin = () => {
     if (begun) return;
     begun = true;
-    runQuestions(S, P.make(), {
-      caption: P.hint,
+    const qs = P.make(), map = a.kind === 'tables', green = map && new Set(Tables.of(3));
+    runQuestions(S, qs, {
+      caption: P.hint, round: map, hide: a.kind === 'practice' && Hide.on(),
+      adapt: map ? (i, last) => { if (last && !last.ok) Tables.back(qs, i); return qs[i]; } : undefined,      // a wrong one comes back in the same round
       onDone: r => {
+        if (map) r.wrong = r.wrong.filter((w, i) => r.wrong.findIndex(x => x.q.a === w.q.a && x.q.t.length === w.q.t.length) === i);
         const N = r.log.length, learned = a.kind === 'trick' && trickLearned(a.id);
         if (a.kind === 'warm' && a.wk) Workout.finish(0, day);
         if (a.kind === 'trick') Store.mark('t:' + a.id, r.correct);
         Store.finishDrill(N, r.correct, r.time, r.log);
         const got = a.kind === 'skill' && Coach.done(a.id, r.correct, r.wrong), known = r.log.filter(x => x[3] === 'known').length, later = r.log.filter(x => x[3] === 'later').length;
-        go('drillResult', { a, got, known, later, n: N, correct: r.correct, time: r.time, wrong: r.wrong, fresh: a.kind === 'trick' && !learned && r.correct >= TRICK_PASS });
+        go('drillResult', { a, got, known, later, n: N, correct: r.correct, time: r.time, wrong: r.wrong, up: map ? Tables.of(3).filter(p => !green.has(p)) : null, fresh: a.kind === 'trick' && !learned && r.correct >= TRICK_PASS });
       },
     });
   };
@@ -102,6 +106,12 @@ Screens.drillResult = r => {
   let title = all ? 'All right!' : r.correct >= r.n * 0.8 ? 'Well done' : r.correct >= r.n * 0.5 ? 'Good practice' : 'Keep at it';
   let tip = '', main = ['Go again', 'again'], more = [['Home', 'home']], ic = 'target';
   if (a.kind === 'warm') { tip = 'Your head is warm. Now the real thing.'; main = [Flow.label(), 'flow']; ic = 'dumbbell'; }
+  else if (a.kind === 'tables') {
+    const n = Tables.count(3), fresh = Tables.count(0), of = Tables.all.length;
+    title = n === of ? 'All green!' : r.up.length ? `${r.up.length} more green` : all ? 'All right!' : 'Keep at it';
+    tip = n === of ? 'You know every sum at once. Now the big sums get easier too.' : `${n} of ${of} are green. ${fresh ? `${fresh} ${fresh === 1 ? 'was' : 'were'} not asked yet.` : `${of - n} to go.`}`;
+    main = n === of ? ['The board', 'tables'] : ['Next round', 'again']; more = n === of ? [['Home', 'home']] : [['The board', 'tables'], ['Home', 'home']];
+  }
   else if (a.kind === 'fix') {
     ic = 'coach';
     title = r.known ? `${r.known} learned for good` : all ? 'All right!' : r.correct ? `${r.correct} of ${r.n} right` : 'Not yet';
@@ -129,7 +139,7 @@ Screens.drillResult = r => {
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${P.color}">
     <div class="res-card pass">
       <div class="res-sub">${P.title} · ${P.sub}</div>
-      <div class="gicon big">${icon(ic, 40)}</div>
+      ${a.kind === 'tables' ? ttBoard({ up: r.up }) : `<div class="gicon big">${icon(ic, 40)}</div>`}
       ${r.fresh ? `<div class="newbest">${icon('bulb', 15)} ${tricksLearned()} of ${TRICKS.length} tricks</div>` : ''}
       <h1>${title}</h1>
       <div class="res-stats">
@@ -146,10 +156,10 @@ Screens.drillResult = r => {
     </div>
   </div>`;
   setTimeout(() => sfx(r.fresh || all ? 'win' : 'star'), 200);
-  if (r.fresh) celebrate();
+  if (r.fresh || (a.kind === 'tables' && r.up.length && Tables.count(3) === Tables.all.length)) celebrate();
   badgeToasts();
   const acts = {
-    again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tricks: () => go('tricks'), ways: () => go('ways'),
+    again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tables: () => go('tables', { back: a.back }), tricks: () => go('tricks'), ways: () => go('ways'),
     lesson: () => go('trick', { id: a.id, back: a.back }), back: a.back, nexttrick: () => { const t = TRICKS.find(x => !trickLearned(x.id)); if (t) go('trick', { id: t.id }); else go('tricks'); },
     harder: () => { const d = (a.topic === 'all' ? [0, 1, 2, 3] : topicDiffs(a.topic)).find(x => x > a.d); Store.data.last.pd = d; go('drill', Object.assign({}, a, { d })); },
   };
@@ -157,7 +167,7 @@ Screens.drillResult = r => {
     acts,
     onKey: e => {
       if (e.key === 'Enter') { acts[main[1]](); return true; }
-      if (e.key === 'Escape') { if (a.back) a.back(); else if (a.kind === 'trick') go('tricks'); else if (a.kind === 'fix' || a.kind === 'skill') go('coach'); else if (a.kind === 'practice') go('practice'); else go('home'); return true; }
+      if (e.key === 'Escape') { if (a.kind === 'tables') acts.tables(); else if (a.back) a.back(); else if (a.kind === 'trick') go('tricks'); else if (a.kind === 'fix' || a.kind === 'skill') go('coach'); else if (a.kind === 'practice') go('practice'); else go('home'); return true; }
       return false;
     },
   };
@@ -177,6 +187,7 @@ Screens.workoutDone = () => {
         <div><b>${n}</b><span>workout${n === 1 ? '' : 's'}</span></div>
         <div><b>${today}</b><span>today</span></div>
       </div>
+      ${paceLine()}
       <p class="res-tip">Tomorrow's game: <b>${G.name}</b></p>
       <div class="res-btns">
         <button class="btn primary big" data-act="nav-home">Home ${kbd('Enter')}</button>
@@ -210,12 +221,15 @@ Screens.practice = arg => {
     const eg = (topic === 'all' ? poolGen(d) : topicGen(topic, d))();
     const y = $('#app') ? $('#app').scrollTop : 0;
     UI.root.innerHTML = `<div class="page">${topbar('')}
-      <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Practice</h1><span>10 questions about one thing. No stars, just training.</span></div></div>
+      <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Practice</h1><span>No stars, just training.</span></div></div>
+      ${tablesCard()}
+      <h2 class="sec">Or one topic</h2>
       <div class="topics">${list.map(t => {
         const s = Store.data.topics[t.id], a = s ? s.a : 0;
         return `<button class="topic ${t.id === topic ? 'on' : ''}" data-act="topic" data-id="${t.id}" style="--acc:${t.color}">
           <span class="tsym">${t.sym}</span><b>${t.name}</b><small>${t.id === 'all' ? 'all topics mixed' : a ? `${Math.round(s.c / a * 100)}% right` : 'new'}</small>${t.id === weak ? '<i class="weak">weakest</i>' : ''}</button>`;
       }).join('')}</div>
+      ${hideSwitch()}
       <div class="pgo" style="--acc:${T.color}">
         <div class="seg">${DIFFS.map((x, i) => `<button class="${i === d ? 'on' : ''}" data-act="set-d" data-d="${i}" style="--acc:${x.color}" ${h.includes(i) ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
         <div class="pgo-eg">like <b>${eg.t}</b></div>
@@ -227,7 +241,7 @@ Screens.practice = arg => {
   draw();
   const start = () => { keep(); Store.save(true); go('drill', { kind: 'practice', topic, d }); };
   return {
-    acts: { topic: el => { topic = el.dataset.id; sfx('key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, start },
+    acts: { hide: flipHide, topic: el => { topic = el.dataset.id; sfx('key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, start },
     onKey: e => {
       if (e.key === 'Enter') { start(); return true; }
       if (e.key === 'Escape') { go('home'); return true; }
@@ -302,17 +316,20 @@ Screens.games = () => {
   let cat = Store.data.last.cat || 'all';
   const tried = GAMES.filter(g => Store.game(g.id).plays).length;
   const draw = () => {
-    const y = UI.root.scrollTop, favs = cat === 'all' ? favGames() : [], shelves = CATS.filter(c => cat === 'all' || c.id === cat), day = Workout.game();
+    const y = UI.root.scrollTop, favs = cat === 'all' ? favGames() : [], shelves = CATS.filter(c => cat === 'all' || c.id === cat), day = Workout.game(), on = GAMES.filter(g => cat === 'all' || g.cat === cat), out = on.filter(g => isOut(g.id)), left = Find.left().length;
     UI.root.innerHTML = `<div class="page">${topbar('games')}
       <div class="sub-head games-h"><div><h1>Mind games</h1><span>${tried ? `${icon('star', 13, true)} ${allGameStars()} of ${GAMES.length * 12} stars · ${tried === GAMES.length ? 'all tried' : `${tried} of ${GAMES.length} tried`}` : `${GAMES.length} games, each in 4 difficulties.`}</span></div><button class="btn ghost" data-act="any">${icon('spin', 16)} Surprise me</button></div>
       <div class="cats">${[{ id: 'all', name: 'All', color: '#f3f4fb' }, ...CATS].map(c => `<button class="${c.id === cat ? 'on' : ''}" data-act="cat" data-id="${c.id}" style="--acc:${c.color}">${c.name} <i>${c.id === 'all' ? GAMES.length : GAMES.filter(g => g.cat === c.id).length}</i></button>`).join('')}</div>
+      ${cat === 'all' && left && !Find.begun() ? findCard() : ''}
       ${favs.length ? `<h2 class="sec"><span class="fav-h">Favorites</span> <small>the ones you gave a heart</small></h2>${gameCards(favs, { [day.id]: 'Today' })}` : ''}
-      ${shelves.map(c => `<h2 class="sec"><span style="color:${c.color}">${c.name}</span> <small>${c.note}</small></h2>${gameCards(GAMES.filter(g => g.cat === c.id), { [day.id]: 'Today' })}`).join('')}
+      ${shelves.map(c => `<h2 class="sec"><span style="color:${c.color}">${c.name}</span> <small>${c.note}</small></h2>${gameCards(GAMES.filter(g => g.cat === c.id && !isOut(g.id)), { [day.id]: 'Today' })}`).join('')}
+      ${cat === 'all' && left && Find.begun() ? `<button class="btn ghost fmore" data-act="open-find">${icon('up', 16)} Find more games you like (${left} left)</button>` : ''}
+      ${out.length ? `<details class="gaway"><summary>${icon('right', 15)} Not for you <small>${out.length} game${out.length === 1 ? '' : 's'}</small></summary>${gameCards(out)}</details>` : ''}
     </div>`;
     UI.root.scrollTop = y;
   };
   draw();
-  const any = () => { const fresh = GAMES.filter(g => !Store.game(g.id).plays); go('game', pick(fresh.length ? fresh : GAMES).id); };
+  const any = () => { const l = GAMES.filter(g => !isOut(g.id)), fresh = l.filter(g => !Store.game(g.id).plays); go('game', pick(fresh.length ? fresh : l.length ? l : GAMES).id); };
   return {
     acts: { cat: el => { cat = el.dataset.id; Store.data.last.cat = cat; sfx('key'); UI.root.scrollTop = 0; draw(); }, any },
     onKey: e => {

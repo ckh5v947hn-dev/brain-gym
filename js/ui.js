@@ -23,7 +23,7 @@ const kbd = t => `<kbd>${t}</kbd>`;
 const TABS = [['home', 'Home', 'home'], ['games', 'Games', 'games'], ['stats', 'Stats', 'chart']];
 function drawTabs(name) {
   const el = $('#tabs'); if (!el) return;
-  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', coach: 'home', duels: 'home', games: 'games', plMap: 'games', stats: 'stats' }[name];
+  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', coach: 'home', duels: 'home', tables: 'home', jump: 'home', games: 'games', find: 'games', plMap: 'games', stats: 'stats' }[name];
   document.body.classList.toggle('tabbed', !!on);
   el.innerHTML = on ? TABS.map(([id, t, ic]) => `<button class="${id === on ? 'on' : ''}" data-act="nav-${id}">${icon(ic, 22)}<span>${t}</span></button>`).join('') : '';
 }
@@ -49,12 +49,6 @@ const weekDots = () => {
   }
   return `<div class="week">${out.join('')}</div>`;
 };
-
-/* ---------- favorite games ---------- */
-/* a mark that goes up by one with every tap on the heart (odd = a favorite), so it stays the same on all devices */
-const isFav = id => Store.markOf('f:' + id) % 2 === 1;
-const favGames = () => GAMES.filter(g => isFav(g.id));
-const flipFav = id => { Store.mark('f:' + id, Store.markOf('f:' + id) + 1); Store.save(); };
 
 /* ---------- home ---------- */
 const gameCards = (list, tag = {}) => { const begun = GAMES.some(g => Store.game(g.id).plays); return `<div class="games">${list.map(g => {     // to a new player all games are new: then the word says nothing
@@ -101,8 +95,8 @@ Screens.home = () => {
   ].filter(Boolean);
   const doors = [
     ['open-diff', 'dumbbell', '#4da3ff', 'Math levels', `${DIFFS.reduce((n, d) => n + Store.passedOf(d.id), 0)} of 100`, lv.diff],
-    ['nav-games', 'games', '#ff8a4d', 'Mind games', `${GAMES.length} games`],
-    ['open-practice', 'target', '#3ddc97', 'Practice', 'One topic'],
+    ['nav-games', 'games', '#ff8a4d', 'Mind games', GAMES.filter(g => Store.game(g.id).plays).length < 8 && !Find.begun() ? 'Find yours' : `${GAMES.length} games`],
+    ['open-practice', 'target', '#3ddc97', 'Practice', 'Tables, topics'],
     ['open-tricks', 'bulb', '#ffd166', 'Tricks', `${tricksLearned()} of ${TRICKS.length}`],
     ['open-coach', 'coach', '#ff7a66', 'Coach', nLearn ? `${nLearn} to learn` : 'Your week', '', nLearn],
     ['open-duels', 'duel', '#35d7e6', 'Challenge', 'a friend'],
@@ -134,29 +128,30 @@ Screens.home = () => {
 /* ---------- level map ---------- */
 Screens.map = diff => {
   const D = diffOf(diff), lv = LEVELS[diff];
-  const gate = Store.passedGate(diff), cur = lv.findIndex((_, i) => i > gate && Store.levelStars(diff, i) === 0);
+  const gate = Store.passedGate(diff), cur = lv.findIndex((_, i) => i > gate && Store.levelStars(diff, i) === 0), di = DIFFS.indexOf(D), easy = cur >= 0 && Jump.here() === di * 25 + cur && Jump.easy();
   UI.root.innerHTML = `<div class="page" style="--acc:${D.color}">${topbar('')}
     <div class="map-head">
       <button class="btn ghost sm" data-act="nav-home">${icon('left', 16)} Home</button>
       <div class="map-title"><h1>${D.name}</h1><span>${Store.passedOf(diff)} / 25 levels · ${icon('star', 13, true)} ${Store.starsOf(diff)} / 75</span></div>
       <div class="seg small">${DIFFS.map(d => `<button class="${d.id === diff ? 'on' : ''}" data-act="open-diff" data-id="${d.id}" style="--acc:${d.color}">${d.name}</button>`).join('')}</div>
     </div>
+    ${easy ? `<button class="wcard jcard" data-act="open-jump"><span class="wc-i">${icon('jump', 24)}</span><span class="wc-t"><b>Too easy for you?</b><small>Your last three levels were fast. Answer 10 harder questions and jump ahead.</small></span><span class="wc-r">Jump ${icon('right', 16)}</span></button>` : ''}
     ${CHAPTERS[diff].map(([name], c) => {
-      const from = c * 5, got = lv.slice(from, from + 5).reduce((n, _, k) => n + Store.levelStars(diff, from + k), 0);
-      return `<section class="chap"><h2>${name} <small>${got} / 15 ${icon('star', 12, true)}</small></h2><div class="map-grid">${lv.slice(from, from + 5).map((l, k) => {
-        const i = from + k, st = Store.levelStars(diff, i), open = Store.unlocked(diff, i), jump = Store.canJump(diff, i);
-        const cls = [!open && !jump ? 'locked' : st ? 'done' : '', jump ? 'jump' : '', i === cur && open ? 'cur' : '', l.cp ? 'cp' : '', l.final ? 'final cp' : ''].join(' ');
-        return `<button class="tile ${cls}" ${open || jump ? `data-act="play-level" data-i="${i}"` : 'disabled'}>
-          <span class="tnum">${l.final ? icon('trophy', 15) : l.cp ? icon('flag', 14) : ''}${i + 1}</span>
+      const from = c * 5, shut = c > 0 && !Store.unlocked(diff, from) && !Store.levelStars(diff, from), got = lv.slice(from, from + 5).reduce((n, _, k) => n + Store.levelStars(diff, from + k), 0);
+      return `<section class="chap"><h2>${name} <small>${got} / 15 ${icon('star', 12, true)}</small>${shut ? `<button class="btn ghost sm jhere" data-act="jump-to" data-at="${di * 25 + from}">${icon('jump', 14)} Jump here</button>` : ''}</h2><div class="map-grid">${lv.slice(from, from + 5).map((l, k) => {
+        const i = from + k, st = Store.levelStars(diff, i), open = Store.unlocked(diff, i);
+        const cls = [!open ? 'locked' : st ? 'done' : '', i === cur && open ? 'cur' : '', l.cp ? 'cp' : '', l.final ? 'final cp' : ''].join(' ');
+        return `<button class="tile ${cls}" ${open ? `data-act="play-level" data-i="${i}"` : 'disabled'}>
+          <span class="tnum">${l.final ? icon('trophy', 15) : l.cp ? icon('flag', 14) : ''}${i + 1}${Hide.done(diff, i) ? `<i class="thid" title="Passed with sums that disappear">${icon('eyeoff', 14)}</i>` : ''}</span>
           <span class="tname">${l.t}</span>
-          <span class="tstars">${open ? starRow(st, 14) : jump ? 'Jump here' : icon('lock', 15)}</span>
+          <span class="tstars">${open ? starRow(st, 14) : icon('lock', 15)}</span>
         </button>`;
       }).join('')}</div></section>`;
     }).join('')}
-    <p class="map-note">Pass a level with 7 of 10 right to open the next one. Too easy? Pass a checkpoint ${icon('flag', 12)} to jump ahead. ${icon('star', 12, true)}${icon('star', 12, true)}${icon('star', 12, true)} = all 10 right, and fast.</p>
+    <p class="map-note">Pass a level with 7 of 10 right to open the next one. Too easy? A test of 10 questions lets you jump to a closed chapter. ${icon('star', 12, true)}${icon('star', 12, true)}${icon('star', 12, true)} = all 10 right, and fast.</p>
   </div>`;
   return {
-    acts: { 'play-level': el => go('level', { diff, idx: +el.dataset.i }) },
+    acts: { 'play-level': el => go('level', { diff, idx: +el.dataset.i }), 'jump-to': el => go('jump', { at: +el.dataset.at, back: () => go('map', diff) }), 'open-jump': () => go('jump', { back: () => go('map', diff) }) },
     onKey: e => {
       if (e.key === 'Escape') { go('home'); return true; }
       if (e.key === 'Enter' && cur >= 0 && Store.unlocked(diff, cur)) { go('level', { diff, idx: cur }); return true; }
@@ -312,11 +307,11 @@ function makeSession({ title, sub, color, onQuit, again, how }) {
 /* ---------- asking questions: used by the levels and by every kind of practice ---------- */
 /* one question on the stage. answer(v) gets a number, or null when the player asks for help (skip = the words on that button).
    A question with three answers in it gets three buttons instead of the keypad. */
-function showQuestion(S, pad, q, { cap, skip, answer }) {
+function showQuestion(S, pad, q, { cap, skip, answer, look }) {
   const ch = choicesOf(q);
   S.foot.classList.remove('waiting', 'walk'); S.foot.classList.toggle('off', !!ch);
   S.stage.innerHTML = (ch ? qHTML({ t: q.t.replace(/ = .*/, '') + ' = ?' }) : qHTML(q)) + (cap ? `<div class="qcap hint">${cap}</div>` : '')
-    + (ch ? `<div class="wopts nums">${ch.map((v, k) => `<button class="wopt" data-act="choose" data-v="${v}" tabindex="-1"><i class="kn">${'ABC'[k]}</i><b>${v}</b></button>`).join('')}</div>` : '') + `<button class="skip" data-act="skip" tabindex="-1">${skip}</button>`;
+    + (ch ? `<div class="wopts nums">${ch.map((v, k) => `<button class="wopt" data-act="choose" data-v="${v}" tabindex="-1"><i class="kn">${'ABC'[k]}</i><b>${v}</b></button>`).join('')}</div>` : '') + (look ? '<div class="peekb"></div>' : '') + `<button class="skip" data-act="skip" tabindex="-1">${skip}</button>`;
   pad.clear(); pad.mark(null); pad.note(''); pad.affix(q.pre, q.suf); pad.lock(false);
   const take = v => { if (pad.locked) return; $$('.wopt', S.stage).forEach(b => { if (+b.dataset.v === q.a) b.classList.add('yes'); else if (+b.dataset.v === v) b.classList.add('no'); }); answer(v); };
   S.acts.choose = b => take(+b.dataset.v);
@@ -336,9 +331,9 @@ function showQuestion(S, pad, q, { cap, skip, answer }) {
 }
 /* onDone gets { correct, time, wrong: [{ q, v }], log: [[topic, right?], ...] } */
 /* o: caption(i) small text under the question; onDone(result); adapt(i, last) makes question i while playing; n how many; brief = no steps after a mistake;
-   before(i, q, next) = something to do before the question comes, the clock waits */
+   before(i, q, next) = something to do before the question comes, the clock waits; hide = the sums disappear; round = a round of the times table map */
 /* saved = what S.place() gave when the round was left: goes on from there */
-function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved, before }) {
+function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved, before, hide, round }) {
   const N = n || qs.length, wrong = [], log = [];
   let i = 0, correct = 0, row = 0, elapsed = 0, t0 = 0, running = false, held = false, over = false, from = 0, last = null, next = null, card = 0;
   const time = () => elapsed + (running ? (performance.now() - t0) / 1000 : 0);
@@ -349,6 +344,19 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved, before }
   });
   S.bar.className = 'pbar segs'; S.bar.innerHTML = '<i></i>'.repeat(N);
   const pad = S.pad({ max: 8 });
+  /* the sum goes away after two seconds. "Look again" (or the space bar) brings it back for as long, and costs a few seconds */
+  const cover = q => {
+    const c = card, el = $('.q', S.stage), bar = $('.peekb', S.stage), ms = Hide.secs(q) * 1000, keys = S.keys;
+    let gone = false;
+    const watch = () => {
+      gone = false; el.classList.remove('gone'); bar.innerHTML = `<i><u style="animation-duration:${ms}ms"></u></i>`;
+      S.later(() => { if (c !== card || pad.locked) return; gone = true; el.classList.add('gone'); bar.innerHTML = `<button class="look" data-act="look" tabindex="-1">${icon('eye', 16)} Look again <small>+${Hide.PEEK} s</small></button>`; }, ms);
+    };
+    const again = () => { if (!gone || c !== card || pad.locked) return; elapsed += Hide.PEEK; sfx('key'); watch(); };
+    S.acts.look = again;
+    S.keys = e => { if (e.key === ' ') { again(); return true; } return keys ? keys(e) : false; };
+    watch();
+  };
   const ask = () => {
     if (adapt) qs[i] = adapt(i, last);
     const q = qs[i];
@@ -356,8 +364,9 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved, before }
     S.hud({ text: `${i + 1} / ${N}` });
     $$('i', S.bar)[i].className = 'cur';
     const show = () => {
-      showQuestion(S, pad, q, { cap: caption && caption(i, q), skip: brief ? 'I do not know' : 'Show me how', answer });
+      showQuestion(S, pad, q, { cap: caption && caption(i, q), skip: brief ? 'I do not know' : 'Show me how', answer, look: hide });
       from = elapsed; t0 = performance.now(); running = true;
+      if (hide) cover(q);
     };
     if (before) before(i, q, show); else show();
   };
@@ -368,7 +377,9 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved, before }
     log.push([q.k, ok, Math.round(last.secs * 10) / 10]);
     pad.lock(true); pad.mark(ok ? 'ok' : 'bad');
     $$('i', S.bar)[i].className = ok ? 'ok' : 'bad';
+    learnFrom(q, ok, last.secs, { round, again: q.again, look: hide });
     const sk = $('.skip', S.stage); if (sk) sk.remove();
+    if (hide) { $('.q', S.stage).classList.remove('gone'); $('.peekb', S.stage).innerHTML = ''; }
     if (ok) {
       correct++; sfx('ok', row++);
       const f = Store.fixed(q.t); if (f) log[log.length - 1].push(f);
@@ -403,6 +414,9 @@ const mistakesHTML = wrong => wrong.length ? `<div class="mistakes"><h3>Look at 
 }).join('')}<p class="mis-n">${icon('coach', 14)} They come back tomorrow, so they stick.</p></div>` : '';
 
 /* ---------- playing a math level ---------- */
+/* the switch "Sums disappear": on the start page of a level and in Practice */
+const hideSwitch = () => `<button class="autos hidesw ${Hide.on() ? 'on' : ''}" data-act="hide" role="switch" aria-checked="${Hide.on()}"><span>${icon('eyeoff', 17)} Sums disappear after 2 seconds</span><span class="switch ${Hide.on() ? 'on' : ''}"><i></i></span></button>`;
+const flipHide = el => { Store.data.settings.hide = !Hide.on(); Store.save(true); sfx('key'); el.outerHTML = hideSwitch(); };
 Screens.level = ({ diff, idx, wk }) => {
   const D = diffOf(diff), Lv = LEVELS[diff][idx], NQ = QUESTIONS_PER_LEVEL;
   const par = (Lv.par || D.par) * NQ, day = dayKey();
@@ -412,17 +426,20 @@ Screens.level = ({ diff, idx, wk }) => {
   const begin = () => {
     if (begun) return;
     begun = true;
-    const seed = newSeed(), qs = withSeed(seed, () => levelSet(diff, idx));      // the seed: so a friend can get the same questions
+    const hide = Hide.on(), seed = newSeed(), qs = withSeed(seed, () => levelSet(diff, idx));      // the seed: so a friend can get the same questions
     runQuestions(S, qs, {
+      hide,
       caption: i => qs[i].rev ? `<span class="rev">${icon('undo', 13)} From before: ${qs[i].rev}</span>` : '',
       onDone: ({ correct, time, wrong, log }) => {
         const st = correct >= NQ && time <= par ? 3 : correct >= 9 ? 2 : correct >= 7 ? 1 : 0;
         if (wk) Workout.finish(1, day);
+        if (hide && st) Store.mark(Hide.key(diff, idx), st);
         const r = Store.finishLevel(diff, idx, st, time, correct, log);
-        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk, seed });
+        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk, seed, hide });
       },
     });
   };
+  const easy = !wk && !Store.levelStars(diff, idx) && Jump.here() === DIFFS.indexOf(D) * 25 + idx && Jump.easy();
   const best = Store.levelStars(diff, idx);
   S.stage.innerHTML = `<div class="intro">
     <div class="intro-badge">${wk ? `${icon('dumbbell', 15)} Workout · part 2 of 3` : `${Lv.final ? icon('trophy', 15) : Lv.cp ? icon('flag', 14) : ''} ${D.name} · ${Lv.ch}`}</div>
@@ -434,10 +451,12 @@ Screens.level = ({ diff, idx, wk }) => {
       <div><span class="stars">${starRow(2, 16)}</span><span>9 right</span></div>
       <div><span class="stars">${starRow(3, 16)}</span><span>all 10 right in under ${fmtTime(par)}</span></div>
     </div>
+    ${hideSwitch()}
     <button class="btn primary big" data-act="start">Start ${kbd('Enter')}</button>
-    <div class="intro-best">${best ? `Your best here: <span class="stars">${starRow(best, 14)}</span>` : tx('Type the answer, then press Enter.', 'Type the answer, then tap ↵')}</div>
+    <div class="intro-best">${easy ? `<button class="tlink" data-act="open-jump">Too easy for you? Jump ahead</button>` : best ? `Your best here: <span class="stars">${starRow(best, 14)}</span>` : tx('Type the answer, then press Enter.', 'Type the answer, then tap ↵')}</div>
   </div>`;
   S.acts.start = begin;
+  S.acts.hide = flipHide;
   const here = () => go('level', { diff, idx, wk });
   S.acts.tip = () => go('trick', { id: trick.id, back: here });
   S.acts.ways = () => go('ways', { back: here });
@@ -462,18 +481,21 @@ Screens.levelResult = r => {
   else if (nextD) { primary = `Go to ${nextD.name}`; pAct = 'nextdiff'; }
   else { primary = 'All levels'; pAct = 'levels'; }
   if (r.wk) { primary = Flow.label(); pAct = 'flow'; }
+  const easy = r.stars > 1 && Jump.here() === di * 25 + r.idx + 1 && Jump.easy();
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${D.color}">
     <div class="res-card ${passed ? 'pass' : 'fail'}">
       <div class="res-sub">${r.wk ? 'Workout · part 2 of 3 · ' : ''}${D.name} · Level ${r.idx + 1} · ${Lv.t}</div>
       <div class="bigstars">${[1, 2, 3].map(n => `<span class="${n <= r.stars ? 'on' : ''}" style="animation-delay:${150 + n * 190}ms">${icon('star', 62, true)}</span>`).join('')}</div>
       <h1>${title}</h1>
       ${r.before > 0 && r.stars > r.before ? `<div class="newbest">${icon('trophy', 15)} More stars than last time</div>` : ''}
+      ${r.hide && passed ? `<div class="newbest hid">${icon('eyeoff', 15)} All in your head</div>` : ''}
       <div class="res-stats">
         <div><b>${r.correct}<small>/10</small></b><span>right</span></div>
         <div><b>${fmtTime(r.time)}</b><span>your time</span></div>
         <div><b>${fmtTime(r.par)}</b><span>3-star time</span></div>
       </div>
       <p class="res-tip">${tip}</p>
+      ${easy ? `<button class="tiplink" data-act="open-jump">${icon('jump', 15)} Three fast levels. <b>Jump ahead?</b></button>` : ''}
       ${mistakesHTML(r.wrong)}
       <div class="res-btns">
         <button class="btn primary big" data-act="${pAct}">${primary} ${kbd('Enter')}</button>
@@ -520,6 +542,7 @@ Screens.game = arg => {
       <div class="gintro">
         <button class="btn ghost sm gback" data-act="${timed ? 'levels' : wk ? 'nav-home' : 'nav-games'}">${icon('left', 16)} ${timed ? 'Levels' : wk ? 'Home' : 'Games'}</button>
         <button class="gfav ${isFav(id) ? 'on' : ''}" data-act="fav" aria-pressed="${isFav(id)}" aria-label="Favorite" title="${isFav(id) ? 'A favorite. It stands first in your games.' : 'Make it a favorite'}">${icon('heart', 19, isFav(id))}</button>
+        ${outButton(id)}
         ${wk ? `<div class="intro-badge">${icon('dumbbell', 15)} Workout · part 3 of 3</div>` : timed ? `<div class="intro-badge">${icon('clock', 15)} Against the clock</div>` : ''}
         <div class="gicon big">${icon(G.icon, 40)}</div>
         <h1>${G.name}</h1>
@@ -544,7 +567,7 @@ Screens.game = arg => {
   const start = () => { if (!auto()) st.d = d; Store.save(true); go('gamePlay', { id, d, wk }); };
   const how = () => openHow(id, { end: `Play ${DIFFS[d].name}`, onEnd: start, onClose: draw });
   return {
-    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, /* the player picks: begin at what the app had picked */
+    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, out: () => { sayOut(id); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, /* the player picks: begin at what the app had picked */
       auto: () => { if (auto()) { st.man = 1; st.d = d; } else { delete st.man; d = Auto.of(id); } Store.save(); sfx('key'); draw(); }, levels: out, start, how, anew: () => { delete Store.data.open[openKey(id, d)]; start(); } },
     onKey: e => {
       if (e.key === 'Enter') { if (teach) how(); else start(); return true; }
@@ -673,6 +696,7 @@ Screens.stats = () => {
       ${tile('target', acc + '<small>%</small>', 'right', '#4da3ff')}
       ${tile('clock', timeTxt, 'trained', '#8f7bff')}
     </div>
+    ${pacePanel()}
     <div class="two">
       <div class="panel">
         <h3>Last 5 weeks</h3>
@@ -717,7 +741,7 @@ Screens.stats = () => {
     </div>
     <footer class="foot">Rank: <b>${rank.name}</b>${rank.next ? ` · ${rank.next.at - Store.stars()} more star${rank.next.at - Store.stars() === 1 ? '' : 's'} to become <b>${rank.next.name}</b>` : ' · the top rank'}</footer>
   </div>`;
-  return { onKey: e => { if (e.key === 'Escape') { go('home'); return true; } return false; } };
+  return { acts: { pace: el => { $('#pace').outerHTML = pacePanel(el.dataset.id); sfx('key'); } }, onKey: e => { if (e.key === 'Escape') { go('home'); return true; } return false; } };
 };
 
 /* ---------- settings ---------- */
@@ -744,7 +768,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.5</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.6</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -828,6 +852,9 @@ const Global = {
   'open-tricks': () => go('tricks'),
   'open-trick': el => go('trick', { id: el.dataset.id }),
   'open-ways': () => go('ways'),
+  'open-tables': () => go('tables'),
+  'open-jump': () => go('jump'),
+  'open-find': () => go('find'),
   'open-coach': () => go('coach'),
   'open-duels': () => go('duels'),
   'open-duel': el => { const D = Duel.find(el.dataset.id); go(D ? (D.mine ? 'duel' : 'duelIn') : 'duels', D && { c: D.c }); },
@@ -883,6 +910,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (window.__TEST__) document.documentElement.classList.add('test');     // quiet test mode: no motion, no sound
   UI.root = $('#app');
   Store.load();
+  Pace.trim();
   Badges.settle();                                                                 // badges from earlier days do not pop up again
   const away = () => { if (!window.__TEST__ && UI.cur && UI.cur.freeze) UI.cur.freeze(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });

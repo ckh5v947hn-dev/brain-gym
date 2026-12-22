@@ -19,7 +19,7 @@ const Store = {
       days: {},                                                   // rounds finished per day
       bestStreak: 0,
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
-      settings: { sound: true, unlockAll: false, auto: false, walk: true, name: '' },      // walk = do a sum again step by step after a mistake; name = what friends see in a challenge
+      settings: { sound: true, unlockAll: false, auto: false, walk: true, hide: false, name: '' },      // walk = do a sum again step by step after a mistake; hide = sums disappear after two seconds; name = what friends see in a challenge
       last: { diff: 'easy' },
       open: {},                                                   // what is not finished yet: daily puzzles { day: { sig, secs, s } }, puzzle levels { 'lv:game:7': { n, helps, secs, sig, s } }, games. Only on this device
       marks: {},                                                  // biggest number wins: tricks learned, workout parts done
@@ -87,8 +87,6 @@ const Store = {
     return Math.max(g, done * 5 - 1);
   },
   unlocked(diff, i) { return i === 0 || this.data.settings.unlockAll || this.levelStars(diff, i - 1) > 0 || i <= this.passedGate(diff) + 1; },
-  /* a closed checkpoint can always be tried: pass it and the chapter before it is open */
-  canJump(diff, i) { return !this.unlocked(diff, i) && i % 5 === 4 && i <= this.passedGate(diff) + 5; },
   /* the next level to play: first unfinished one in the difficulty played last */
   nextLevel() {
     const order = [this.data.last.diff, ...DIFFS.map(d => d.id).filter(id => id !== this.data.last.diff)];
@@ -275,6 +273,11 @@ const IC = {
   bigger: '<path d="m7 5 11 7-11 7"/>',
   signs: '<path d="M12 3.5v9"/><path d="M7.5 8h9"/><path d="M7.5 19h9"/>',
   pyramid: '<rect x="9" y="3" width="6" height="5" rx="1.2"/><rect x="5.5" y="9.5" width="6" height="5" rx="1.2"/><rect x="12.5" y="9.5" width="6" height="5" rx="1.2"/><rect x="2" y="16" width="6" height="5" rx="1.2"/><rect x="9" y="16" width="6" height="5" rx="1.2"/><rect x="16" y="16" width="6" height="5" rx="1.2"/>',
+  eyeoff: '<path d="M4 4l16 16"/><path d="M9.9 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4"/><path d="M6.3 6.7C3.500 8.500 2 12 2 12s3.500 7 10 7c1.700 0 3.200-.5 4.500-1.200"/><path d="M9.9 9.9a3 3 0 0 0 4.200 4.200"/>',
+  table: '<rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  jump: '<path d="M5 5l7 7-7 7"/><path d="M12 5l7 7-7 7"/>',
+  up: '<path d="M7 10.500v10H4.500A1.500 1.500 0 0 1 3 19v-7a1.500 1.500 0 0 1 1.500-1.500z"/><path d="M7 10.500 11.500 2.800A2.700 2.700 0 0 1 14 5.500V9h5.200a2 2 0 0 1 2 2.300l-1.300 7.600a2 2 0 0 1-2 1.600H7"/>',
+  down: '<path d="M17 13.500v-10h2.500A1.500 1.500 0 0 1 21 5v7a1.500 1.500 0 0 1-1.500 1.500z"/><path d="M17 13.500 12.500 21.200A2.700 2.700 0 0 1 10 18.500V15H4.800a2 2 0 0 1-2-2.300l1.300-7.600a2 2 0 0 1 2-1.600H17"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   sound: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
   reset: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',

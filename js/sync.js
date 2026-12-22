@@ -253,7 +253,7 @@ const Sync = {
   changed() { if (typeof UI !== 'undefined' && UI.modal && UI.modal.onSync) UI.modal.onSync(); },
   refresh() {
     if (typeof UI === 'undefined' || UI.modal || !UI.root) return;
-    if (['home', 'map', 'stats', 'tricks', 'practice', 'games', 'daily', 'check', 'puzzle', 'plMap', 'coach'].includes(UI.cur.name)) { const y = UI.root.scrollTop; go(UI.cur.name, UI.cur.arg); UI.root.scrollTop = y; }
+    if (['home', 'map', 'stats', 'tricks', 'practice', 'tables', 'games', 'daily', 'check', 'puzzle', 'plMap', 'coach'].includes(UI.cur.name)) { const y = UI.root.scrollTop; go(UI.cur.name, UI.cur.arg); UI.root.scrollTop = y; }
   },
 };
 

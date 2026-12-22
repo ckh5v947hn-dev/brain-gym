@@ -13,6 +13,7 @@ function levelIntro(id, wk) {
       <div class="gintro">
         <button class="btn ghost sm gback" data-act="${wk ? 'nav-home' : 'nav-games'}">${icon('left', 16)} ${wk ? 'Home' : 'Games'}</button>
         <button class="gfav ${isFav(id) ? 'on' : ''}" data-act="fav" aria-pressed="${isFav(id)}" aria-label="Favorite" title="${isFav(id) ? 'A favorite. It stands first in your games.' : 'Make it a favorite'}">${icon('heart', 19, isFav(id))}</button>
+        ${outButton(id)}
         ${wk ? `<div class="intro-badge">${icon('dumbbell', 15)} Workout · part 3 of 3</div>` : ''}
         <div class="gicon big">${icon(G.icon, 40)}</div>
         <h1>${G.name}</h1>
@@ -36,7 +37,7 @@ function levelIntro(id, wk) {
   const map = () => go('plMap', id), start = () => next ? go('plPlay', { id, n: next, wk }) : map();
   const how = () => openHow(id, { end: next ? `Play level ${next}` : 'Play', onEnd: start, onClose: draw });
   return {
-    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, start, how, map, clock: () => go('game', { id, clock: true, wk }) },
+    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, out: () => { sayOut(id); draw(); }, start, how, map, clock: () => go('game', { id, clock: true, wk }) },
     onKey: e => {
       if (e.key === 'Enter') { if (teach) how(); else start(); return true; }
       if (e.key === 'Escape') { go(wk ? 'home' : 'games'); return true; }

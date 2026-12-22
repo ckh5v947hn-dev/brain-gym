@@ -60,10 +60,11 @@ Screens.learn = id => {
         ${(st || [['The answer is', fmtAns(x)]]).map((r, k) => `<div class="ex-s" style="animation-delay:${250 + k * 320}ms"><i>${k + 1}</i><span>${r[0]}${r[2] ? ` <small>${r[2]}</small>` : ''}</span><b>${r[1]}</b></div>`).join('')}
       </div>` : ''}
       <p class="ex-more">${s.more}</p>
+      ${['tables', 'divt'].includes(id) ? `<button class="tiplink" data-act="map">${icon('table', 15)} See the <b>times table map</b></button>` : ''}
       <button class="btn primary big" data-act="start">${icon('play', 16, true)} Practice it ${kbd('Enter')}</button>
       <div class="best-line">${Coach.N} questions${own.length ? ', some of them your own old ones' : ''}.</div>
     </div>
   </div>`;
   const start = () => go('drill', { kind: 'skill', id });
-  return { acts: { start }, onKey: e => { if (e.key === 'Enter') { start(); return true; } if (e.key === 'Escape') { go('coach'); return true; } return false; } };
+  return { acts: { start, map: () => go('tables', { back: () => go('learn', id) }) }, onKey: e => { if (e.key === 'Enter') { start(); return true; } if (e.key === 'Escape') { go('coach'); return true; } return false; } };
 };
