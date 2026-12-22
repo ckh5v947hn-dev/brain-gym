@@ -2,7 +2,6 @@
 /* Training extras with no screen code (so they can be tested on their own):
    math tricks, today's workout, the warm-up, and badges. */
 
-const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h; };
 
 /* ---------- tricks: 16 shortcuts, each with a lesson and its own practice questions ---------- */
 const TRICK_GROUPS = [
@@ -210,8 +209,40 @@ function warmSet(n = 10) {
   let gs = di > 0 ? passed(di - 1) : [];                      // one step easier than where you are now
   if (gs.length < 3) gs = passed(di);
   if (gs.length < 3) gs = LEVELS.easy.slice(0, 4).map(l => l.g);
-  return makeSet(() => pick(gs)(), n);
+  /* up to three old mistakes whose day has come */
+  const back = Store.due().slice(0, 3), out = makeSet(() => pick(gs)(), n - back.length);
+  back.forEach((q, i) => out.splice(2 + i * 3, 0, Object.assign({}, q, { back: true })));
+  return out;
 }
+
+/* ---------- the app picks the difficulty of a game ---------- */
+/* auto = { d: the difficulty now, m: 1 after a good round, -1 after a bad one, top: where the stars said to begin when it was last set } */
+const Auto = {
+  /* Merge goes on for days, so there the player picks */
+  can: id => id !== 'merge',
+  on(id) { return this.can(id) && !Store.game(id).man; },
+  /* where the stars say to begin: one step above the last three stars */
+  base(id) {
+    const s = [0, 1, 2, 3].map(d => scoreStars(id, d, Store.game(id).best[d] || 0)), three = s.lastIndexOf(3), some = s.reduce((a, v, d) => v ? d : a, 0);
+    return Math.max(some, Math.min(3, three + 1));
+  },
+  of(id) {
+    const g = Store.game(id), b = this.base(id);
+    return g.auto && g.auto.top >= b ? clamp(g.auto.d, 0, 3) : b;            // better stars came from another device: go on from there
+  },
+  set(id, d, m = 0) { Store.game(id).auto = { d, m, top: this.base(id) }; },
+  /* after a round. Three stars: harder at once. Two stars twice: harder. No star twice, or far away from one: easier */
+  after(id, d, score) {
+    const g = Store.game(id), was = (g.auto && g.auto.d === d && g.auto.m) || 0, stars = scoreStars(id, d, score);
+    let to = d, m = 0;
+    if (stars === 3 || (stars === 2 && was > 0)) to = Math.min(3, d + 1);
+    else if (stars === 2) m = 1;
+    else if (stars === 0 && (was < 0 || score < GOALS[id][d][0] / 2)) to = Math.max(0, d - 1);
+    else if (stars === 0) m = -1;
+    this.set(id, to, m); Store.save();
+    return to;
+  },
+};
 
 /* ---------- today's workout: warm-up, the next level, the game of the day ---------- */
 const Workout = {
@@ -223,11 +254,11 @@ const Workout = {
   },
   steps() {
     const next = Store.nextLevel(), D = DIFFS.find(x => x.id === next.diff), g = this.game();
-    const d = clamp(Store.game(g.id).d || 0, 0, 3), done = i => Store.markOf(this.key(i)) > 0;
+    const done = i => Store.markOf(this.key(i)) > 0;
     return [
       { kind: 'warm', name: 'Warm-up', sub: '10 quick ones', done: done(0) },
       { kind: 'level', name: 'Level', sub: `${D.name} · Level ${next.idx + 1}`, diff: next.diff, idx: next.idx, done: done(1) },
-      { kind: 'game', name: g.name, sub: 'Game of the day', id: g.id, d, done: done(2) },
+      { kind: 'game', name: g.name, sub: 'Game of the day', id: g.id, done: done(2) },
     ];
   },
   left() { return this.steps().filter(s => !s.done).length; },
@@ -242,13 +273,6 @@ const Workout = {
 };
 
 /* ---------- the daily challenge: the same 10 questions for everybody, new every day ---------- */
-/* runs fn with luck that depends only on the word, so every device gets the same result */
-function withSeed(word, fn) {
-  const real = Math.random;
-  let a = strHash(word) || 1;
-  Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-  try { return fn(); } finally { Math.random = real; }
-}
 const Daily = {
   PENALTY: 10,                                                     // seconds for a wrong answer
   key(day) { return 'dc:' + (day || dayKey()); },
@@ -312,7 +336,7 @@ const Badges = {
       games: GAMES.filter(g => (s.games[g.id] || {}).plays > 0).length,
       daily: Daily.days().length,
       score: Check.best(),
-      puzzles: Puzzle.days().length,
+      puzzles: Puzzle.days().length, plevels: PL.total(), known: (s.coach || {}).known || 0,
       gstars: allGameStars(), three: GAMES.filter(g => ((s.games[g.id] || {}).best || []).some((v, i) => i < 4 && scoreStars(g.id, i, v || 0) === 3)).length,
       tile: Store.markOf('g:tile'),
       digits: Math.max(0, ...((s.games.memory || {}).best || []).slice(0, 3)),
@@ -351,6 +375,11 @@ const Badges = {
     { id: 'g3',      name: 'All-rounder',     desc: 'Get 3 stars in 10 different games', icon: 'trophy', color: '#ffd166', k: 'three', n: 10 },
     { id: 'pz7',     name: 'Puzzle week',     desc: 'Solve 7 daily puzzles',     icon: 'puzzle',  color: '#ff9340', k: 'puzzles',  n: 7 },
     { id: 'pz30',    name: 'Puzzle month',    desc: 'Solve 30 daily puzzles',    icon: 'puzzle',  color: '#ff9340', k: 'puzzles',  n: 30 },
+    { id: 'pl10',    name: 'Ten levels',      desc: 'Solve 10 puzzle levels',    icon: 'flag',     color: '#4da3ff', k: 'plevels',  n: 10 },
+    { id: 'pl50',    name: 'Fifty levels',    desc: 'Solve 50 puzzle levels',    icon: 'flag',     color: '#4da3ff', k: 'plevels',  n: 50 },
+    { id: 'pl200',   name: 'Puzzle master',   desc: 'Solve 200 puzzle levels',   icon: 'trophy',   color: '#4da3ff', k: 'plevels',  n: 200 },
+    { id: 'pl700',   name: 'Every puzzle',    desc: 'Solve all 700 puzzle levels', icon: 'trophy', color: '#ffd166', k: 'plevels',  n: 700 },
+    { id: 'fix10',   name: 'Never again',     desc: 'Learn 10 mistakes for good', icon: 'coach',   color: '#ff7a66', k: 'known',    n: 10 },
     { id: 'ms40',    name: 'Score 40',        desc: 'Reach 40 in the math check', icon: 'target',  color: '#8f7bff', k: 'score',    n: 40 },
     { id: 'ms75',    name: 'Score 75',        desc: 'Reach 75 in the math check', icon: 'target',  color: '#8f7bff', k: 'score',    n: 75 },
     { id: 'tile',    name: 'Tile 512',        desc: 'Make a 512 tile in Merge',  icon: 'merge',    color: '#ff9340', k: 'tile',     n: 512 },

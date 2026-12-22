@@ -4,7 +4,7 @@ const CROSS_CFG = [
   { hi: 9, top: 20, ops: ['+', '+', '−'], blanks: 4, step: true, secs: 120 },
   { hi: 20, top: 60, ops: ['+', '−'], blanks: 5, step: true, secs: 180 },
   { hi: 12, top: 99, ops: ['+', '−', '×'], blanks: 6, times: 2, secs: 270 },
-  { hi: 12, top: 144, ops: ['+', '−', '×', '÷'], blanks: 7, times: 3, secs: 390 },
+  { hi: 12, top: 144, ops: ['+', '−', '×', '÷'], blanks: 7, times: 3, far: 4, secs: 390 },
 ];
 /* the six sums: three places and the number of their sign. Signs 0-2 stand in the rows, 3-5 in the columns. */
 const CROSS_LINES = [[0, 1, 2, 0], [3, 4, 5, 1], [6, 7, 8, 2], [0, 3, 6, 3], [1, 4, 7, 4], [2, 5, 8, 5]];
@@ -41,7 +41,7 @@ function makeCross(d) {
     if (!ops.includes('−') || new Set(ops).size < Math.min(3, new Set(cfg.ops).size)) continue;
     let hit = false;
     for (let t = 0; t < 60 && !hit; t++) {
-      for (const i of [0, 1, 3, 4]) v[i] = R(cfg.times ? 2 : 1, i === 4 || Math.random() < 0.6 ? cfg.hi : cfg.hi * (d === 3 ? 4 : 1));
+      for (const i of [0, 1, 3, 4]) v[i] = R(cfg.times ? 2 : 1, i === 4 || Math.random() < 0.6 ? cfg.hi : cfg.hi * (cfg.far || 1));
       v[2] = crossDo(v[0], ops[0], v[1]); v[5] = crossDo(v[3], ops[1], v[4]); v[6] = crossDo(v[0], ops[3], v[3]); v[7] = crossDo(v[1], ops[4], v[4]);
       if (!v[2] || !v[5] || !v[6] || !v[7]) continue;
       v[8] = crossDo(v[6], ops[2], v[7]);

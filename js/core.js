@@ -4,6 +4,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const DAILY_GOAL = 5;
+const WAITS = [1, 3, 7];               // a wrong sum comes back after 1 day, then after 3, then after 7. After that it is known
 
 /* ---------- saved progress ---------- */
 const Store = {
@@ -14,16 +15,18 @@ const Store = {
       v: 1,
       levels: { easy: [], medium: [], hard: [], extra: [] },   // stars per level (0 = not passed)
       times: {},                                                  // best time per level
-      games: {},                                                  // { id: { d, plays, best: [..4] } }
+      games: {},                                                  // { id: { d, plays, best: [..4], auto: { d, m, top }, man } }   auto = the difficulty the app picks (see Auto in train.js), man = the player picks it
       days: {},                                                   // rounds finished per day
       bestStreak: 0,
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
-      settings: { sound: true, unlockAll: false, auto: false, calm: false },
+      settings: { sound: true, unlockAll: false, auto: false },
       last: { diff: 'easy' },
-      open: {},                                                   // daily puzzles that are not finished yet: { day: { sig, secs, s } }, only on this device
+      open: {},                                                   // what is not finished yet: daily puzzles { day: { sig, secs, s } }, puzzle levels { 'lv:game:7': { n, helps, secs, sig, s } }, games. Only on this device
       marks: {},                                                  // biggest number wins: tricks learned, workout parts done
       topics: {},                                                 // { topic: { a: answered, c: correct } }
-      mistakes: [],                                               // questions to try again (this device only)
+      mistakes: [],                                               // questions to repeat: { t, a, k, v: the wrong answer, n: how often right since, at: the day, due: the day it comes back } (this device only)
+      log: {},                                                    // a diary of the last two weeks for the coach: { day: { t: { topic: [asked, right, seconds, timed] }, g: { shelf: games }, l, p, f, b } } (this device only)
+      coach: {},                                                  // { skill: the day it was practiced, known: how many mistakes are learned for good } (this device only)
       seen: [],                                                   // badges already shown (this device only)
       recent: [],                                                 // games played last, newest first (this device only)
       hist: {},                                                   // { 'game:difficulty': the last 12 scores } (this device only)
@@ -45,9 +48,10 @@ const Store = {
       }
     }
     for (const k of ['mistakes', 'seen', 'recent']) if (!Array.isArray(b[k])) b[k] = [];
-    for (const k of ['marks', 'topics', 'hist']) if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = {};
-    const old = new Date(); old.setDate(old.getDate() - 7);
-    for (const k of Object.keys(b.open)) if (k < dayKey(old) || !b.open[k] || !b.open[k].s) delete b.open[k];
+    for (const k of ['marks', 'topics', 'hist', 'log', 'coach']) if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = {};
+    for (const k of Object.keys(b.open)) if (k < dayPlus(-7) || k.startsWith('free:') || !b.open[k] || !b.open[k].s) delete b.open[k];
+    for (const k of Object.keys(b.log)) if (k < dayPlus(-15) || !b.log[k] || !b.log[k].t || !b.log[k].g) delete b.log[k];
+    b.mistakes = b.mistakes.filter(x => x && typeof x.t === 'string' && x.a !== undefined);
     const today = 'w:' + dayKey() + ':';
     for (const k of Object.keys(b.marks)) if (k.startsWith('w:') && !k.startsWith(today)) delete b.marks[k];     // old workout parts
     this.data = b;
@@ -112,22 +116,40 @@ const Store = {
   /* marks: a number that only ever goes up (and is the same on all devices) */
   mark(k, v = 1) { if ((this.data.marks[k] || 0) >= v) return false; this.data.marks[k] = v; return true; },
   markOf(k) { return this.data.marks[k] || 0; },
-  /* log = [[topic, right?], ...] of one finished round */
+  /* the page of today in the diary. note('p') counts one more puzzle level, 'l' a math level, 'f' a mistake that is learned for good */
+  diary() { const k = dayKey(); return this.data.log[k] || (this.data.log[k] = { t: {}, g: {} }); },
+  note(k, n = 1) { const d = this.diary(); d[k] = (d[k] || 0) + n; },
+  /* log = [[topic, right?, seconds], ...] of one finished round */
   tally(log) {
-    for (const [k, ok] of log || []) {
+    const today = this.diary().t;
+    for (const [k, ok, secs] of log || []) {
       if (!k) continue;
-      const t = this.data.topics[k] || (this.data.topics[k] = { a: 0, c: 0 });
+      const t = this.data.topics[k] || (this.data.topics[k] = { a: 0, c: 0 }), x = today[k] || (today[k] = [0, 0, 0, 0]);
       t.a += 1; if (ok) t.c += 1;
+      x[0]++; if (ok) x[1]++;
+      if (secs > 0 && secs < 90) { x[2] = Math.round((x[2] + secs) * 10) / 10; x[3]++; }
     }
   },
-  /* a wrong answer goes on the list to try again; a right one takes it off */
-  miss(q) {
+  /* a wrong answer goes on the list and comes back tomorrow. v = what the player typed */
+  miss(q, v) {
     const m = this.data.mistakes, i = m.findIndex(x => x.t === q.t);
     if (i >= 0) m.splice(i, 1);
-    m.push({ t: q.t, a: q.a, pre: q.pre, suf: q.suf, cap: q.cap, k: q.k });
-    while (m.length > 40) m.shift();
+    const x = { t: q.t, a: q.a, pre: q.pre, suf: q.suf, cap: q.cap, k: q.k, n: 0, at: dayKey(), due: dayPlus(WAITS[0]) };
+    if (v !== null && v !== undefined) x.v = v;
+    m.push(x);
+    while (m.length > 60) m.shift();
   },
-  fixed(t) { const m = this.data.mistakes, i = m.findIndex(x => x.t === t); if (i >= 0) m.splice(i, 1); return i >= 0; },
+  isDue(x) { return !x.due || x.due <= dayKey(); },
+  /* the ones to repeat today, the longest waiting first */
+  due() { return this.data.mistakes.filter(x => this.isDue(x)).sort((a, b) => (a.due || '') < (b.due || '') ? -1 : (a.due || '') > (b.due || '') ? 1 : 0); },
+  /* a right answer: when it was due, it goes on to the next wait, or off the list ('known'). Right too early changes nothing */
+  fixed(t) {
+    const m = this.data.mistakes, i = m.findIndex(x => x.t === t);
+    if (i < 0 || !this.isDue(m[i])) return '';
+    const n = (m[i].n || 0) + 1;
+    if (n >= WAITS.length) { m.splice(i, 1); this.note('f'); this.data.coach.known = (this.data.coach.known || 0) + 1; return 'known'; }
+    m[i].n = n; m[i].due = dayPlus(WAITS[n]); return 'later';
+  },
   /* a round without stars: warm-up, practice, a trick, fixing mistakes */
   finishDrill(answered, correct, seconds, log) {
     this.tally(log);
@@ -142,6 +164,7 @@ const Store = {
     const k = diff + '-' + idx;
     if (stars > 0 && (!this.data.times[k] || seconds < this.data.times[k])) this.data.times[k] = Math.round(seconds * 10) / 10;
     this.data.last.diff = diff;
+    if (stars > 0 && !before) this.note('l');
     this.tally(log);
     this.round(QUESTIONS_PER_LEVEL, correct, seconds);
     this.save();
@@ -153,12 +176,18 @@ const Store = {
     if (!Array.isArray(g.best)) g.best = [0, 0, 0, 0];
     return g;
   },
+  /* remembers which game was played last, and on which shelf it stands */
+  played(id) {
+    this.data.recent = [id, ...this.data.recent.filter(x => x !== id)].slice(0, 8);
+    const G = GAMES.find(g => g.id === id), t = this.diary().g; if (G) t[G.cat] = (t[G.cat] || 0) + 1;
+  },
   finishGame(id, d, score, answered, correct, seconds) {
     const g = this.game(id);
     const before = g.best[d] || 0;
     g.plays += 1; g.d = d;
     const h = this.data.hist, k = id + ':' + d; h[k] = [...(Array.isArray(h[k]) ? h[k] : []), score].slice(-12);
-    this.data.recent = [id, ...this.data.recent.filter(x => x !== id)].slice(0, 8);
+    this.played(id);
+    if (score > before && before > 0) { const l = this.diary(); l.b = [...(l.b || []).filter(x => x[0] !== id), [id, d, score]].slice(-12); }
     g.best[d] = Math.max(before, score);
     this.round(answered || 0, correct || 0, seconds || 0);
     this.save();
@@ -285,6 +314,7 @@ const IC = {
   podium: '<path d="M9 21V6h6v15"/><path d="M3 21v-8h6"/><path d="M15 10h6v11"/><path d="M2 21h20"/>',
   approx: '<path d="M4 9.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/><path d="M4 16.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/>',
   bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  coach: '<path d="M2 9.5 12 5l10 4.5L12 14 2 9.5z"/><path d="M6 11.4V16c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.6"/><path d="M22 9.5V15"/>',
   medal: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
   dumbbell: '<path d="M6.5 6v12"/><path d="M17.5 6v12"/><path d="M3 9v6"/><path d="M21 9v6"/><path d="M6.5 12h11"/>',
   pause: '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>',

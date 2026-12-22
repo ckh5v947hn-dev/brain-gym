@@ -4,7 +4,7 @@ const Lesson = {
   seen: id => Store.markOf('h:' + id) > 0,
   done: id => { if (!Lesson.seen(id)) { Store.mark('h:' + id, 1); Store.save(); } },
   /* a game the player does not know yet: then the lesson comes first */
-  fresh: id => !!HOW[id] && !Lesson.seen(id) && !gameStars(id) && Store.game(id).plays < 3,
+  fresh: id => !!HOW[id] && !Lesson.seen(id) && !gameStars(id) && Store.game(id).plays < 3 && !(BOARDS.has(id) && PL.top(id)),
   size: id => HOW[id].steps.length,
   /* the button on the start screens */
   button: (id, cls = '') => `<button class="btn ghost howb ${cls}" data-act="how">${icon('bulb', 17)} How to play</button>`,
@@ -13,8 +13,8 @@ const Lesson = {
 function lessonNotes(id) {
   const l = HOW[id].know.slice();
   if (BOARDS.has(id)) {
-    l.push(id === 'target' || id === 'pyramid' ? '' : 'Stuck? Press <b>Hint</b>. It shows the next step and tells you why.');
-    l.push('No hurry? Turn on <b>Play without a clock</b> before you start.');
+    l.push(id === 'pyramid' ? '' : 'Stuck? Press <b>Hint</b>. It shows the next step and tells you why.');
+    l.push('No hurry: a level has no clock.');
   }
   return l.filter(Boolean);
 }

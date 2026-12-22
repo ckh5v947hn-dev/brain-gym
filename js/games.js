@@ -108,13 +108,29 @@ function randomCombine(nums) {
   }
   return xs[0];
 }
+/* n = how many numbers, hi = the biggest one. to: always this target, or lo-top: a target in between */
+const T24_CFG = [{ n: 3, hi: 9, lo: 6, top: 40 }, { n: 4, hi: 9, to: 24 }, { n: 4, hi: 13, to: 24, big: true }, { n: 5, hi: 13, lo: 25, top: 120 }];
 function make24(d) {
-  if (d === 0) return tryGen(() => { const nums = [R(1, 9), R(1, 9), R(2, 9)]; return { nums, target: randomCombine(nums) }; },
-    p => p.target >= 6 && p.target <= 40 && !p.nums.includes(p.target));
-  if (d === 1) return tryGen(() => ({ nums: [R(1, 9), R(1, 9), R(1, 9), R(1, 9)], target: 24 }), p => !!solve24(p.nums, 24));
-  if (d === 2) return tryGen(() => ({ nums: [R(1, 13), R(1, 13), R(1, 13), R(1, 13)], target: 24 }), p => p.nums.some(n => n > 9) && !!solve24(p.nums, 24));
-  return tryGen(() => { const nums = Array.from({ length: 5 }, () => R(1, 13)); return { nums, target: randomCombine(nums) }; },
-    p => p.target >= 25 && p.target <= 120);
+  const c = T24_CFG[d], nums = () => Array.from({ length: c.n }, (_, i) => R(c.n === 3 && i === 2 ? 2 : 1, c.hi));
+  if (c.to) return tryGen(() => ({ nums: nums(), target: c.to }), p => (!c.big || p.nums.some(n => n > 9)) && !!solve24(p.nums, c.to));
+  return tryGen(() => { const l = nums(); return { nums: l, target: randomCombine(l) }; }, p => p.target >= c.lo && p.target <= c.top && !p.nums.includes(p.target));
+}
+/* the next step that still leads to the target: { i, j, op, v }. null when there is no way from here */
+function next24(slots, target) {
+  const at = slots.map((v, i) => i).filter(i => slots[i] !== null);
+  for (const i of at) for (const j of at) {
+    if (i === j) continue;
+    const a = slots[i], b = slots[j];
+    for (const op of ['+', '×', '−', '÷']) {
+      if ((op === '+' || op === '×') && i > j) continue;                       // the other way round is the same
+      if (op === '÷' && (b === 0 || a % b)) continue;
+      const v = op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : a / b;
+      if (v < 0) continue;
+      const left = at.filter(k => k !== i && k !== j).map(k => slots[k]);
+      if (left.length ? solve24([v, ...left], target) : v === target) return { i, j, op, v };
+    }
+  }
+  return null;
 }
 
 /* ---------- Signs ---------- */
@@ -435,15 +451,15 @@ const GAMES = [
     modes: ['3 numbers, small target · 2 minutes', '4 numbers, make 24 · 3 minutes', '4 bigger numbers, make 24 · 3 minutes', '5 numbers, big target · 4 minutes'],
     start(ctx) {
       const secs = [120, 180, 180, 240][ctx.d];
-      let solved = 0, skipped = 0, P = null, slots = [], hist = [], selA = null, op = null, lock = false;
-      ctx.countdown(secs, () => ctx.end({ score: solved, answered: solved + skipped, correct: solved, stats: [['Solved', solved], ['Skipped', skipped]] }));
+      let solved = 0, skipped = 0, hints = 0, P = null, slots = [], hist = [], selA = null, op = null, lock = false;
+      const cd = ctx.countdown(secs, () => ctx.end({ score: solved, answered: solved + skipped, correct: solved, stats: [['Solved', solved], ['Skipped', skipped], ['Hints', hints]] }));
       const show = v => String(v).replace('-', '−');
       const draw = msg => {
         ctx.stage.innerHTML = `<div class="t24">
           <div class="t24-target"><small>Make</small><b>${P.target}</b></div>
           <div class="t24-tiles fit">${slots.map((v, i) => v === null ? '<span class="tile24 gone"></span>' : `<button class="tile24 ${selA === i ? 'sel' : ''}" data-act="tile" data-i="${i}">${show(v)}</button>`).join('')}</div>
           <div class="t24-ops">${['+', '−', '×', '÷'].map(o => `<button class="op24 ${op === o ? 'sel' : ''}" data-act="op" data-o="${o}">${o}</button>`).join('')}</div>
-          <div class="t24-tools"><button class="btn ghost sm" data-act="undo">${icon('undo', 16)} Undo</button><button class="btn ghost sm" data-act="skip">${icon('skip', 16)} Skip</button></div>
+          <div class="t24-tools"><button class="btn ghost sm" data-act="undo">${icon('undo', 16)} Undo</button>${hintBtn().replace('btn ghost', 'btn ghost sm')}<button class="btn ghost sm" data-act="skip">${icon('skip', 16)} Skip</button></div>
           <div class="qcap">${msg || 'Pick a number, a sign, then another number.'}</div></div>`;
       };
       const restart = () => { slots = P.nums.slice(); hist = []; selA = null; op = null; lock = false; draw(); };
@@ -462,10 +478,14 @@ const GAMES = [
         const a = slots[selA], b = slots[i];
         if (op === '÷' && (b === 0 || a % b !== 0)) { sfx('bad'); draw(`${show(a)} ÷ ${show(b)} is not a whole number.`); return; }
         const v = op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : a / b;
+        put(selA, i, v);
+      };
+      /* two tiles become one */
+      const put = (from, to, v, msg) => {
         hist.push(slots.slice());
-        slots[selA] = null; slots[i] = v; selA = i; op = null; sfx('pop');
+        slots[from] = null; slots[to] = v; selA = to; op = null; sfx('pop');
         const left = slots.filter(x => x !== null);
-        if (left.length > 1) { draw(); return; }
+        if (left.length > 1) { draw(msg); return; }
         lock = true; selA = null;
         if (left[0] === P.target) {
           solved++; ctx.hud({ score: solved }); sfx('ok'); draw('Solved!');
@@ -480,6 +500,13 @@ const GAMES = [
       ctx.keep = { get: () => [slots, hist], set: x => { [slots, hist] = x; selA = null; op = null; draw(); } };
       ctx.acts.op = el => setOp(el.dataset.o);
       ctx.acts.undo = undo;
+      /* a hint does one step that still leads to the target */
+      ctx.acts.hint = () => {
+        if (lock) return;
+        const w = next24(slots, P.target); if (!w) { sfx('bad'); draw('This way does not lead there. <b>Undo</b> a step.'); return; }
+        hints++; cd.add(-HINT_COST);
+        put(w.i, w.j, w.v, `<b>${show(slots[w.i])} ${w.op} ${show(slots[w.j])} = ${show(w.v)}</b> is a good step. Go on from there.`);
+      };
       ctx.acts.skip = () => {
         if (lock) return;
         lock = true; skipped++; selA = null; op = null;

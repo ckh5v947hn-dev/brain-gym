@@ -23,7 +23,7 @@ const kbd = t => `<kbd>${t}</kbd>`;
 const TABS = [['home', 'Home', 'home'], ['games', 'Games', 'games'], ['stats', 'Stats', 'chart']];
 function drawTabs(name) {
   const el = $('#tabs'); if (!el) return;
-  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', games: 'games', stats: 'stats' }[name];
+  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', coach: 'home', games: 'games', plMap: 'games', stats: 'stats' }[name];
   document.body.classList.toggle('tabbed', !!on);
   el.innerHTML = on ? TABS.map(([id, t, ic]) => `<button class="${id === on ? 'on' : ''}" data-act="nav-${id}">${icon(ic, 22)}<span>${t}</span></button>`).join('') : '';
 }
@@ -62,11 +62,11 @@ const flipFav = id => { Store.mark('f:' + id, Store.markOf('f:' + id) + 1); Stor
 
 /* ---------- home ---------- */
 const gameCards = (list, tag = {}) => { const begun = GAMES.some(g => Store.game(g.id).plays); return `<div class="games">${list.map(g => {     // to a new player all games are new: then the word says nothing
-  const n = gameStars(g.id);
+  const n = gameStars(g.id), lv = BOARDS.has(g.id);                         // the puzzles show the level you are on
   return `<button class="gcard" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}">
     <div class="gicon">${icon(g.icon, 24)}</div>
     <div class="gtxt"><div class="gname">${g.name}${isFav(g.id) ? `<i class="gheart" title="A favorite">${icon('heart', 13, true)}</i>` : ''}</div><div class="gtag">${g.tag}</div></div>
-    ${tag[g.id] || Store.game(g.id).plays || begun ? `<div class="gbest ${tag[g.id] ? 'hot' : ''}">${tag[g.id] || (Store.game(g.id).plays ? `<span class="gst">${icon('star', 12, true)}</span> <b>${n}</b> / 12` : 'New')}</div>` : ''}
+    ${tag[g.id] || Store.game(g.id).plays || begun ? `<div class="gbest ${tag[g.id] ? 'hot' : ''}">${tag[g.id] || (!Store.game(g.id).plays && !(lv && PL.top(g.id)) ? 'New' : lv ? `Level <b>${PL.next(g.id) || PL.N}</b>` : `<span class="gst">${icon('star', 12, true)}</span> <b>${n}</b> / 12`)}</div>` : ''}
     <p>${g.blurb}</p>
   </button>`;
 }).join('')}</div>`; };
@@ -93,7 +93,7 @@ Screens.home = () => {
   const steps = Workout.steps(), open = steps.filter(x => !x.done).length, cur = steps.findIndex(x => !x.done), wdone = open === 0 || Workout.done();
   const streak = Store.streak(), fresh = !stars && !Store.data.totals.rounds;
   const h = new Date().getHours(), hello = h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  const nFix = Store.data.mistakes.length, nTricks = tricksLearned();
+  const nDue = Store.due().length, nLearn = Coach.patterns().length, nTricks = tricksLearned();
   const dt = Daily.time(), today4 = homeGames(), ms = Check.last(), pt = Puzzle.time(), PG = Puzzle.of().game;
   const heroL = wdone ? `
         <div class="eyebrow">${icon('check', 14)} Today's workout is done</div>
@@ -126,7 +126,7 @@ Screens.home = () => {
       <button class="tcard" data-act="open-check" style="--acc:#8f7bff"><div class="gicon">${icon('route', 24)}</div><div class="ttxt"><b>Math check</b><span>${ms === null ? 'Find your level' : 'Your math score'}</span></div><i class="tmeta ${ms === null ? 'hot' : ''}">${ms === null ? '2 min' : ms + ' / 100'}</i></button>
       <button class="tcard" data-act="open-practice" style="--acc:#4da3ff"><div class="gicon">${icon('target', 24)}</div><div class="ttxt"><b>Practice</b><span>One topic, 10 questions</span></div><i class="tmeta">${TOPICS.length} topics</i></button>
       <button class="tcard" data-act="open-tricks" style="--acc:#ffd166"><div class="gicon">${icon('bulb', 24)}</div><div class="ttxt"><b>Tricks</b><span>Shortcuts for hard sums</span></div><i class="tmeta">${nTricks} / ${TRICKS.length}</i></button>
-      <button class="tcard ${nFix ? '' : 'idle'}" data-act="open-fix" style="--acc:#ff7a66" ${nFix ? '' : 'disabled'}><div class="gicon">${icon('undo', 24)}</div><div class="ttxt"><b>Mistakes</b><span>${nFix ? 'Try them once more' : 'Nothing to fix. Nice.'}</span></div><i class="tmeta ${nFix ? 'hot' : ''}">${nFix ? nFix + ' to fix' : icon('check', 13)}</i></button>
+      <button class="tcard" data-act="open-coach" style="--acc:#ff7a66"><div class="gicon">${icon('coach', 24)}</div><div class="ttxt"><b>Coach</b><span>${nDue ? 'Repeat your mistakes' : nLearn ? 'Learn from mistakes' : 'Your week and your mistakes'}</span></div><i class="tmeta ${nDue || nLearn ? 'hot' : ''}">${nDue ? nDue + ' today' : nLearn ? nLearn + ' to learn' : icon('check', 13)}</i></button>
     </div>
 
     <h2 class="sec">Mental math <small>100 levels · do them in your head</small></h2>
@@ -346,7 +346,7 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
   const pad = S.pad({ max: 8 });
   const ask = () => {
     if (adapt) qs[i] = adapt(i, last);
-    const q = qs[i], cap = caption && caption(i);
+    const q = qs[i], cap = caption && caption(i, q);
     next = null; S.foot.classList.remove('waiting');
     S.stage.innerHTML = qHTML(q) + (cap ? `<div class="qcap hint">${cap}</div>` : '') + `<button class="skip" data-act="skip" tabindex="-1">${brief ? 'I do not know' : 'Show me how'}</button>`;
     pad.clear(); pad.mark(null); pad.note(''); pad.affix(q.pre, q.suf); pad.lock(false);
@@ -358,17 +358,21 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
   const answer = v => {                                                                  // v = null: skipped
     const q = qs[i], ok = v !== null && sameNum(v, q.a);
     elapsed = time(); running = false; last = { ok, secs: elapsed - from };
-    log.push([q.k, ok]);
+    log.push([q.k, ok, Math.round(last.secs * 10) / 10]);
     pad.lock(true); pad.mark(ok ? 'ok' : 'bad');
     $$('i', S.bar)[i].className = ok ? 'ok' : 'bad';
     const sk = $('.skip', S.stage); if (sk) sk.remove();
-    if (ok) { correct++; sfx('ok', row++); Store.fixed(q.t); if (row >= 3) pad.note(`<span class="inrow">${icon('flame', 14, true)} ${row} in a row</span>`); }
-    else { row = 0; sfx('bad'); if (v !== null) pad.shake(); wrong.push({ q, v }); Store.miss(q); }
+    if (ok) {
+      correct++; sfx('ok', row++);
+      const f = Store.fixed(q.t); if (f) log[log.length - 1].push(f);
+      if (f === 'known') pad.note(`<span class="inrow">${icon('check', 14)} Learned for good</span>`); else if (row >= 3) pad.note(`<span class="inrow">${icon('flame', 14, true)} ${row} in a row</span>`);
+    }
+    else { row = 0; sfx('bad'); if (v !== null) pad.shake(); wrong.push({ q, v }); Store.miss(q, v); }
     i++; over = i >= N;
     if (ok || brief) { if (!ok) pad.note(`Right answer: <b>${fmtAns(q)}</b>`); S.later(go_, ok ? 380 : 1500); return; }
     /* a mistake: the clock stands still, and the way to the answer comes up. Goes on when the player is ready. */
-    const steps = explain(q);
-    S.stage.innerHTML = `<div class="howto"><div class="ht-q">${q.t}</div><div class="ht-a">Right answer: <b>${fmtAns(q)}</b></div>${steps ? stepsHTML(steps) : ''}<button class="btn primary" data-act="goon">${over ? 'Finish' : 'Next question'} ${kbd('Enter')}</button></div>`;
+    const steps = explain(q), why = Coach.why(q, v);
+    S.stage.innerHTML = `<div class="howto"><div class="ht-q">${q.t}</div><div class="ht-a">Right answer: <b>${fmtAns(q)}</b></div>${why ? `<div class="ht-w">${why}</div>` : ''}${steps ? stepsHTML(steps) : ''}<button class="btn primary" data-act="goon">${over ? 'Finish' : 'Next question'} ${kbd('Enter')}</button></div>`;
     S.foot.classList.add('waiting');
     S.later(() => { next = () => { next = null; go_(); }; }, 350);                       // so a double tap does not jump over it
   };
@@ -380,7 +384,7 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
   S.place = () => ({ log, wrong: wrong.map(w => [qs.indexOf(w.q), w.v]), time: Math.round(time() * 10) / 10 });
   if (saved) {
     elapsed = saved.time; i = saved.log.length; over = i >= N;
-    saved.log.forEach(([k, ok], j) => { log.push([k, ok]); if (ok) correct++; $$('i', S.bar)[j].className = ok ? 'ok' : 'bad'; });
+    saved.log.forEach((x, j) => { const ok = x[1]; log.push(x); if (ok) correct++; $$('i', S.bar)[j].className = ok ? 'ok' : 'bad'; });
     saved.wrong.forEach(([j, v]) => wrong.push({ q: qs[j], v }));
   }
   S.hud({ time: fmtTime(Math.floor(elapsed)) });
@@ -389,9 +393,9 @@ function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
 }
 const stepsHTML = steps => `<div class="stp">${steps.map(([l, r, note], k) => `<div class="st-r" style="animation-delay:${k * 140}ms"><i>${k + 1}</i><span>${l} = <b>${r}</b>${note ? `<small>${note}</small>` : ''}</span></div>`).join('')}</div>`;
 const mistakesHTML = wrong => wrong.length ? `<div class="mistakes"><h3>Look at these again</h3>${wrong.map(w => {
-  const st = explain(w.q), row = `<span class="mq">${w.q.t}</span><span class="ma">${fmtAns(w.q)}</span><span class="my">${w.v === null ? 'skipped' : 'you: ' + w.v}</span>`;
-  return st ? `<details class="misd"><summary class="mis">${row}<span class="mhow">How? ${icon('right', 13)}</span></summary>${stepsHTML(st)}</details>` : `<div class="mis">${row}</div>`;
-}).join('')}</div>` : '';
+  const st = explain(w.q), why = Coach.why(w.q, w.v), row = `<span class="mq">${w.q.t}</span><span class="ma">${fmtAns(w.q)}</span><span class="my">${w.v === null ? 'skipped' : 'you: ' + w.v}</span>`;
+  return st || why ? `<details class="misd"><summary class="mis">${row}<span class="mhow">How? ${icon('right', 13)}</span></summary>${why ? `<div class="ht-w">${why}</div>` : ''}${st ? stepsHTML(st) : ''}</details>` : `<div class="mis">${row}</div>`;
+}).join('')}<p class="mis-n">${icon('coach', 14)} They come back tomorrow, so they stick.</p></div>` : '';
 
 /* ---------- playing a math level ---------- */
 Screens.level = ({ diff, idx, wk }) => {
@@ -495,43 +499,48 @@ Screens.levelResult = r => {
 const NEED = { right: 'Right answers you need for the stars', solved: 'Boards to solve for the stars', cleared: 'Boards to clear for the stars', points: 'Points you need for the stars', rounds: 'Rounds you need for the stars',
   digits: 'Digits to remember for the stars', squares: 'Squares to remember for the stars', '%': 'Percent you need for the stars', 'a minute': 'Numbers a minute for the stars', steps: 'Steps to climb for the stars' };
 Screens.game = arg => {
-  const id = typeof arg === 'string' ? arg : arg.id, wk = typeof arg === 'object' && !!arg.wk;
+  const id = typeof arg === 'string' ? arg : arg.id, wk = typeof arg === 'object' && !!arg.wk, timed = BOARDS.has(id);      // timed: a puzzle against the clock
+  if (timed && !arg.clock) return levelIntro(id, wk);
   const G = GAMES.find(g => g.id === id), st = Store.game(id);
-  let d = clamp(st.d || 0, 0, 3), teach = false;
-  const calm = () => !wk && !!Store.data.settings.calm && BOARDS.has(id);
+  const auto = () => Auto.on(id);
+  let d = auto() ? Auto.of(id) : clamp(st.d || 0, 0, 3), teach = false;
   const draw = () => {
-    const best = st.best[d] || 0, kept = !wk && Store.data.open[openKey(id, d, calm())];
+    const best = st.best[d] || 0, kept = !wk && Store.data.open[openKey(id, d)];
     teach = !kept && Lesson.fresh(id);
     UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
       <div class="gintro">
-        <button class="btn ghost sm gback" data-act="${wk ? 'nav-home' : 'nav-games'}">${icon('left', 16)} ${wk ? 'Home' : 'Games'}</button>
+        <button class="btn ghost sm gback" data-act="${timed ? 'levels' : wk ? 'nav-home' : 'nav-games'}">${icon('left', 16)} ${timed ? 'Levels' : wk ? 'Home' : 'Games'}</button>
         <button class="gfav ${isFav(id) ? 'on' : ''}" data-act="fav" aria-pressed="${isFav(id)}" aria-label="Favorite" title="${isFav(id) ? 'A favorite. It stands first in your games.' : 'Make it a favorite'}">${icon('heart', 19, isFav(id))}</button>
-        ${wk ? `<div class="intro-badge">${icon('dumbbell', 15)} Workout · part 3 of 3</div>` : ''}
+        ${wk ? `<div class="intro-badge">${icon('dumbbell', 15)} Workout · part 3 of 3</div>` : timed ? `<div class="intro-badge">${icon('clock', 15)} Against the clock</div>` : ''}
         <div class="gicon big">${icon(G.icon, 40)}</div>
         <h1>${G.name}</h1>
-        <p class="gblurb">${G.blurb}</p>
+        <p class="gblurb">${timed ? 'Solve as many boards as you can.' : G.blurb}</p>
         ${demoHTML(id)}
         ${teach ? '' : Lesson.button(id)}
-        <div class="seg">${DIFFS.map((x, i) => `<button class="${i === d ? 'on' : ''}" data-act="set-d" data-d="${i}" style="--acc:${x.color}">${x.name}</button>`).join('')}</div>
-        <div class="seg-note">${calm() ? G.modes[d].replace(/ · [\d½]+ (minutes|seconds)$/, '') + ' · no clock' : G.modes[d]}</div>
-        ${!wk && BOARDS.has(id) ? `<button class="calm ${calm() ? 'on' : ''}" data-act="calm" role="switch" aria-checked="${calm()}">${icon('clock', 15)} ${calm() ? 'No clock. Take your time.' : 'Play without a clock'}<span class="switch ${calm() ? 'on' : ''}"><i></i></span></button>` : ''}
+        ${auto() ? `<div class="autod" style="--acc:${DIFFS[d].color}"><b>${DIFFS[d].name}</b><span>${G.modes[d]}</span></div>`
+        : `<div class="seg">${DIFFS.map((x, i) => `<button class="${i === d ? 'on' : ''}" data-act="set-d" data-d="${i}" style="--acc:${x.color}">${x.name}</button>`).join('')}</div>
+        <div class="seg-note">${G.modes[d]}</div>`}
+        ${Auto.can(id) ? `<button class="autos ${auto() ? 'on' : ''}" data-act="auto" role="switch" aria-checked="${auto()}"><span>${auto() ? 'It adapts to how you play' : 'Pick the difficulty for me'}</span><span class="switch ${auto() ? 'on' : ''}"><i></i></span></button>` : ''}
         ${teach ? `<button class="btn primary big" data-act="how">${icon('bulb', 18)} Show me how to play ${kbd('Enter')}</button><button class="btn ghost howp" data-act="start">I know it. Play</button>`
         : `<button class="btn primary big" data-act="start">${icon('play', 16, true)} ${kept ? 'Go on' : 'Play'} ${kbd('Enter')}</button>`}
-        ${kept ? `<div class="kept"><span>${calm() ? 'Your board is saved.' : `Your game is saved at <b>${kept.score.toLocaleString('en-US')}</b> ${G.unit}.`}</span><button class="btn ghost sm" data-act="anew">New ${calm() ? 'board' : 'game'}</button></div>` : ''}
-        ${calm() ? '' : spark(id, d)}
-        ${calm() ? '<div class="best-line">Boards without a clock have no score.</div>' : `<div class="goals">${GOALS[id][d].map((v, i) => `<span class="${best >= v ? 'got' : ''}"><span class="stars">${starRow(i + 1, 13)}</span>${v.toLocaleString('en-US')}</span>`).join('')}</div>
-        <div class="best-line">${best ? `Your best on ${DIFFS[d].name}: <b>${best.toLocaleString('en-US')} ${G.unit}</b>` : ({ sprint: 'Sums to solve for the stars', signs: 'Sums to solve for the stars', symbols: 'Puzzles to solve for the stars', target: 'Puzzles to solve for the stars' }[id] || NEED[G.unit]) || `This is what the stars take (${G.unit})`}</div>`}
+        ${kept ? `<div class="kept"><span>Your game is saved at <b>${kept.score.toLocaleString('en-US')}</b> ${G.unit}.</span><button class="btn ghost sm" data-act="anew">New game</button></div>` : ''}
+        ${spark(id, d)}
+        <div class="goals">${GOALS[id][d].map((v, i) => `<span class="${best >= v ? 'got' : ''}"><span class="stars">${starRow(i + 1, 13)}</span>${v.toLocaleString('en-US')}</span>`).join('')}</div>
+        <div class="best-line">${best ? `Your best on ${DIFFS[d].name}: <b>${best.toLocaleString('en-US')} ${G.unit}</b>` : ({ sprint: 'Sums to solve for the stars', signs: 'Sums to solve for the stars', symbols: 'Puzzles to solve for the stars', target: 'Puzzles to solve for the stars' }[id] || NEED[G.unit]) || `This is what the stars take (${G.unit})`}</div>
       </div>
     </div>`;
   };
   draw();
-  const start = () => { st.d = d; Store.save(true); go('gamePlay', { id, d, wk }); };
+  const out = () => timed ? go('game', wk ? { id, wk } : id) : go(wk ? 'home' : 'games');
+  const start = () => { if (!auto()) st.d = d; Store.save(true); go('gamePlay', { id, d, wk }); };
   const how = () => openHow(id, { end: `Play ${DIFFS[d].name}`, onEnd: start, onClose: draw });
   return {
-    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, calm: () => { Store.data.settings.calm = !Store.data.settings.calm; Store.save(); sfx('key'); draw(); }, start, how, anew: () => { delete Store.data.open[openKey(id, d, calm())]; start(); } },
+    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, /* the player picks: begin at what the app had picked */
+      auto: () => { if (auto()) { st.man = 1; st.d = d; } else { delete st.man; d = Auto.of(id); } Store.save(); sfx('key'); draw(); }, levels: out, start, how, anew: () => { delete Store.data.open[openKey(id, d)]; start(); } },
     onKey: e => {
       if (e.key === 'Enter') { if (teach) how(); else start(); return true; }
-      if (e.key === 'Escape') { go(wk ? 'home' : 'games'); return true; }
+      if (e.key === 'Escape') { out(); return true; }
+      if (auto()) return false;
       if (e.key === 'ArrowRight' && d < 3) { d++; draw(); return true; }
       if (e.key === 'ArrowLeft' && d > 0) { d--; draw(); return true; }
       return false;
@@ -539,77 +548,56 @@ Screens.game = arg => {
   };
 };
 
-/* the place of a saved game or board */
-const openKey = (id, d, calm) => (calm ? 'free:' : '') + id + ':' + d;
-/* games that can be played without a clock: boards that you solve one after another */
-const BOARDS = new Set('sudoku lights cages path pixels pour crowns suns mines out connect pyramid target cross'.split(' '));
-/* the countdown of a game becomes a clock that counts up (kind 'up') or no clock at all (kind 'none') */
+/* the place of a saved game */
+const openKey = (id, d) => id + ':' + d;
+/* the countdown of a game becomes a clock that counts up (kind 'up', the daily puzzle) or no clock at all (kind 'none', the levels: there S.helps counts the hints) */
 function freeClock(S, kind, onSolved, from = 0) {
   CLOCK = kind;
   let t0 = performance.now(), extra = from, held = null, end = null;
   const secs = () => extra + ((end !== null ? end : held !== null ? held : performance.now()) - t0) / 1000, hud = S.hud;
   const show = () => hud(kind === 'up' ? { time: fmtTime(Math.floor(secs())), score: undefined } : { time: undefined });
   S.clocks.push({ on: () => end === null, stop() { held = performance.now(); }, start() { if (held !== null) { t0 += performance.now() - held; held = null; } } });
-  S.countdown = () => ({ add(s) { if (s < 0) extra -= s; show(); }, left: () => 3600, stop() {}, reset() {}, rest() {} });
+  S.countdown = () => ({ add(s) { if (s < 0) { if (kind === 'none') { S.helps++; S.onHelp(); } else extra -= s; } show(); }, left: () => 3600, stop() {}, reset() {}, rest() {} });
   S.hud = o => {
-    if (o.score !== undefined) { const more = o.score > S.solved; S.solved = o.score; if (more && kind === 'none') onSolved(); }
-    if (kind === 'none') { hud({ ...o, time: undefined }); return; }
+    if (o.score !== undefined) { const more = o.score > S.solved; S.solved = o.score; if (more && kind === 'none') { hud({ ...o, score: undefined }); onSolved(); return; } }
+    if (kind === 'none') { hud({ ...o, score: undefined }); return; }
     if (o.score > 0 && end === null) { end = performance.now(); show(); onSolved(secs()); }
   };
-  S.bar.style.visibility = 'hidden'; S.solved = 0; S.secs = secs; S.from = s => { extra += s; show(); };
+  S.bar.style.visibility = 'hidden'; S.solved = 0; S.helps = 0; S.direct = kind === 'none'; S.secs = secs; S.from = s => { extra += s; show(); };
   if (kind === 'up') S.every(show, 250);
   show();
 }
 
 Screens.gamePlay = ({ id, d, wk }) => {
-  const G = GAMES.find(g => g.id === id), t0 = performance.now(), day = dayKey();
-  const calm = !wk && Store.data.settings.calm && BOARDS.has(id), key = openKey(id, d, calm); let over = false, last = '';
-  const S = makeSession({ title: G.name, sub: DIFFS[d].name + (calm ? ' · no clock' : ''), color: G.color, how: id, again: () => { over = true; if (!wk) delete Store.data.open[key]; go('gamePlay', { id, d, wk }); }, onQuit: () => {
-    if (calm && S.solved) {
-      const n = S.solved;
-      toast(`<span class="bic">${icon(G.icon, 20)}</span><span><small>${G.name}</small><b>${n} board${n === 1 ? '' : 's'} solved</b></span>`, G.color);
-    }
-    if (wk) go('home'); else go('game', id);
-  } });
+  const G = GAMES.find(g => g.id === id), t0 = performance.now(), day = dayKey(), timed = BOARDS.has(id), key = openKey(id, d); let over = false, last = '';
+  const S = makeSession({ title: G.name, sub: DIFFS[d].name + (timed ? ' <i class="nar">· against the clock</i>' : ''), color: G.color, how: id, again: () => { over = true; if (!wk) delete Store.data.open[key]; go('gamePlay', { id, d, wk }); }, onQuit: () => { if (wk) go('home'); else go('game', timed ? { id, clock: true } : id); } });
   S.d = d;
-  let had = !wk && Store.data.open[key], seed = '', sig = 0, start = '', was = 0;
-  const state = () => JSON.stringify(S.keep.get());
-  if (calm) {
-    let told = 0;
-    freeClock(S, 'none', () => { const s = S.secs(); Store.round(1, 1, s - told); told = s; Store.save(); });      // no score, but every solved board counts for today
-    S.direct = S.free = true; $('.play', UI.root).classList.add('free');
-    S.make = f => {
-      const first = !sig, back = first && had; seed = back ? had.seed : Math.random().toString(36).slice(2, 10); was = S.solved;
-      const p = withSeed('free ' + seed, f); sig = strHash(JSON.stringify(p)) || 1;
-      if (S.keep && !first) S.later(() => { start = state(); }, 0);           // later boards; the first one is noted below
-      return p;
-    };
-  }
+  const had = !wk && Store.data.open[key];
   S.end = res => {
     if (!S.alive) return;
     over = true;
     if (wk) Workout.finish(2, day); else delete Store.data.open[key];
-    const r = Store.finishGame(id, d, res.score, res.answered, res.correct, (performance.now() - t0 - S.away) / 1000);
-    go('gameResult', { id, d, score: res.score, stats: res.stats || [], before: r.before, isBest: r.isBest, wk });
+    const r = Store.finishGame(id, d, res.score, res.answered, res.correct, (performance.now() - t0 - S.away) / 1000), to = Auto.on(id) ? Auto.after(id, d, res.score) : null;
+    go('gameResult', { id, d, score: res.score, stats: res.stats || [], before: r.before, isBest: r.isBest, wk, to });
   };
   G.start(S);
   /* a long game stays saved when you leave it */
-  const long = !wk && S.keep && (S.keep.long || calm), keep = () => {
+  const long = !wk && S.keep && S.keep.long, keep = () => {
     if (!long || over) return;
-    const s = S.keep.get(), t = calm && (S.solved > was || state() === start) ? 'null' : JSON.stringify(s); if (t + seed === last) return; last = t + seed;
-    if (t === 'null') { if (!Store.data.open[key]) return; delete Store.data.open[key]; } else Store.data.open[key] = { score: s.score, seed, sig, s: JSON.parse(t) };
+    const s = S.keep.get(), t = JSON.stringify(s); if (t === last) return; last = t;
+    if (t === 'null') { if (!Store.data.open[key]) return; delete Store.data.open[key]; } else Store.data.open[key] = { score: s.score, s: JSON.parse(t) };
     Store.save(true);
   };
-  if (long && calm) start = state();
-  if (long && had && (!calm || had.sig === sig)) S.keep.set(JSON.parse(JSON.stringify(had.s)));
+  if (long && had) S.keep.set(JSON.parse(JSON.stringify(had.s)));
   if (long) { S.every(keep, 5000); S.saved = 'Your game stays saved when you quit.'; }
   return { acts: S.acts, dispose: () => { keep(); S.dispose(); }, onKey: S.onKey, freeze: a => { keep(); S.freeze(a); } };
 };
 
 Screens.gameResult = r => {
-  const G = GAMES.find(g => g.id === r.id), stars = scoreStars(r.id, r.d, r.score), had = scoreStars(r.id, r.d, r.before), goal = GOALS[r.id][r.d][stars], up = stars === 3 && r.d < 3;
+  const G = GAMES.find(g => g.id === r.id), stars = scoreStars(r.id, r.d, r.score), had = scoreStars(r.id, r.d, r.before), goal = GOALS[r.id][r.d][stars], auto = r.to !== null && r.to !== undefined, up = !auto && stars === 3 && r.d < 3, timed = BOARDS.has(r.id);
+  const moved = auto && r.to !== r.d, name = d => DIFFS[d].name;
   const want = goal && `Get <b>${goal.toLocaleString('en-US')}</b> for ${stars ? `${stars + 1} stars` : 'the first star'}.`;
-  const tip = goal ? (r.score > 0 && goal - r.score <= Math.max(1, goal * 0.15) ? 'So close! ' : '') + want : up ? `Three stars. You are ready for ${DIFFS[r.d + 1].name}.` : 'Three stars on Extra Hard. Wow.';
+  const tip = moved ? (r.to > r.d ? `${stars === 3 ? 'Three stars!' : 'Two good rounds.'} The next round is a bit harder.` : 'That was a tough one. The next round is a bit easier.') : goal ? (r.score > 0 && goal - r.score <= Math.max(1, goal * 0.15) ? 'So close! ' : '') + want : up ? `Three stars. You are ready for ${DIFFS[r.d + 1].name}.` : 'Three stars on Extra Hard. Wow.';
   const more = r.stats.filter(s => !(String(s[1]) === String(r.score) && /^(Solved|Right|Rounds|Per minute|Pyramids solved)$/.test(s[0])));      // not the same number twice
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
     <div class="res-card pass">
@@ -625,21 +613,23 @@ Screens.gameResult = r => {
       <p class="res-tip">${tip}</p>
       <div class="res-btns">
         ${r.wk ? `<button class="btn primary big" data-act="flow">${Flow.label()} ${kbd('Enter')}</button>
-        <button class="btn ghost" data-act="again">${icon('undo', 16)} Play again</button>` : `<button class="btn primary big" data-act="${up ? 'up' : 'again'}">${up ? `Try ${DIFFS[r.d + 1].name}` : 'Play again'} ${kbd('Enter')}</button>
+        <button class="btn ghost" data-act="again">${icon('undo', 16)} Play again</button>` : auto ? `<button class="btn primary big" data-act="next">${moved ? `Next: ${name(r.to)}` : 'Play again'} ${kbd('Enter')}</button>
+        ${moved ? `<button class="btn ghost" data-act="again">${name(r.d)} again</button>` : `<button class="btn ghost" data-act="pick">Change difficulty</button>`}` : `<button class="btn primary big" data-act="${up ? 'up' : 'again'}">${up ? `Try ${name(r.d + 1)}` : 'Play again'} ${kbd('Enter')}</button>
         <button class="btn ghost" data-act="${up ? 'again' : 'pick'}">${up ? 'Play again' : 'Change difficulty'}</button>`}
-        <button class="btn ghost" data-act="${r.wk ? 'nav-home' : 'nav-games'}">${r.wk ? 'Home' : 'All games'}</button>
+        <button class="btn ghost" data-act="${r.wk ? 'nav-home' : timed ? 'levels' : 'nav-games'}">${r.wk ? 'Home' : timed ? 'Levels' : 'All games'}</button>
       </div>
     </div>
   </div>`;
   setTimeout(() => sfx(r.isBest ? 'win' : 'star'), 200);
   if (stars > had || (r.isBest && r.before > 0)) celebrate();
   badgeToasts();
-  const acts = { again: () => go('gamePlay', { id: r.id, d: r.d, wk: r.wk }), pick: () => go('game', r.id), up: () => { Store.game(r.id).d = r.d + 1; go('game', r.id); }, flow: () => Flow.go() };
+  const page = () => go('game', timed ? { id: r.id, clock: true } : r.id);
+  const acts = { again: () => go('gamePlay', { id: r.id, d: r.d, wk: r.wk }), next: () => go('gamePlay', { id: r.id, d: r.to }), pick: page, up: () => { Store.game(r.id).d = r.d + 1; page(); }, flow: () => Flow.go(), levels: () => go('game', r.id) };
   return {
     acts,
     onKey: e => {
-      if (e.key === 'Enter') { if (r.wk) acts.flow(); else if (up) acts.up(); else acts.again(); return true; }
-      if (e.key === 'Escape') { go(r.wk ? 'home' : 'games'); return true; }
+      if (e.key === 'Enter') { if (r.wk) acts.flow(); else if (auto) acts.next(); else if (up) acts.up(); else acts.again(); return true; }
+      if (e.key === 'Escape') { if (timed && !r.wk) acts.levels(); else go(r.wk ? 'home' : 'games'); return true; }
       return false;
     },
   };
@@ -690,6 +680,10 @@ Screens.stats = () => {
       <button class="btn ghost sm try" data-act="open-check">${Check.last() === null ? 'Do the math check' : 'Check again'} ${icon('right', 15)}</button>
     </div>
     <div class="panel">
+      <h3>Puzzle levels <small>${PL.total()} of ${BOARDS.size * PL.N} solved</small></h3>
+      <div class="plst">${GAMES.filter(g => BOARDS.has(g.id)).map(g => `<button class="lvrow" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}"><i class="gicon mini">${icon(g.icon, 15)}</i><span class="lvname">${g.name}</span><span class="dbar"><i style="width:${PL.solved(g.id) / PL.N * 100}%"></i></span><span class="lvnum">${PL.solved(g.id)}/${PL.N}</span></button>`).join('')}</div>
+    </div>
+    <div class="panel">
       <h3>Mind games <small>${icon('star', 13, true)} ${allGameStars()} of ${GAMES.length * 12}</small></h3>
       <div class="shelf">${CATS.map(c => { const l = GAMES.filter(g => g.cat === c.id), n = allGameStars(l), of = l.length * 12; return `<div style="--acc:${c.color}"><span>${c.name}</span><div class="dbar"><i style="width:${n / of * 100}%"></i></div><b>${n}<small> / ${of}</small></b></div>`; }).join('')}</div>
       <div class="gtable ${GAMES.some(g => Store.game(g.id).plays) ? '' : 'gone'}">
@@ -717,7 +711,7 @@ Screens.stats = () => {
 function closeModal(silent) {
   if (!UI.modal) return;
   UI.modal.el.remove(); UI.modal = null;
-  if (!silent && ['home', 'stats', 'map'].includes(UI.cur.name)) go(UI.cur.name, UI.cur.arg);
+  if (!silent && ['home', 'stats', 'map', 'plMap', 'coach'].includes(UI.cur.name)) go(UI.cur.name, UI.cur.arg);
 }
 function openSettings(start) {
   if (UI.modal) return;
@@ -736,7 +730,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.1</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.2</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -819,7 +813,7 @@ const Global = {
   'practice-topic': el => go('practice', { topic: el.dataset.id }),
   'open-tricks': () => go('tricks'),
   'open-trick': el => go('trick', { id: el.dataset.id }),
-  'open-fix': () => Train.fix(),
+  'open-coach': () => go('coach'),
 };
 
 document.addEventListener('click', e => {

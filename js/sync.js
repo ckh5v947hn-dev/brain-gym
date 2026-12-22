@@ -71,9 +71,10 @@ function syncMerge(local, othersPrev, myId, records) {
     data.levels = { easy: [], medium: [], hard: [], extra: [] };
     data.times = {}; data.days = {}; data.bestStreak = 0;
     data.totals = syncZero().totals;
-    for (const id of Object.keys(data.games || {})) { data.games[id].plays = 0; data.games[id].best = [0, 0, 0, 0]; }
+    for (const id of Object.keys(data.games || {})) { data.games[id].plays = 0; data.games[id].best = [0, 0, 0, 0]; delete data.games[id].auto; }
     data.marks = {}; data.topics = {};
     if (Array.isArray(data.mistakes)) data.mistakes = [];
+    if (data.log) { data.log = {}; data.coach = {}; }
     if (Array.isArray(data.seen)) data.seen = [];
     if (Array.isArray(data.recent)) { data.recent = []; data.hist = {}; }
     othersPrev = null; wiped = true;
@@ -213,7 +214,7 @@ const Sync = {
       const before = syncView(Store.data);
       const m = syncMerge(Store.data, c.others, c.id, records);
       for (const k of SYNC_PROGRESS) syncInto(Store.data[k], m.data[k]);
-      if (m.wiped) { Store.data.mistakes.length = 0; Store.data.seen.length = 0; Store.data.recent = []; Store.data.hist = {}; Store.data.open = {}; }
+      if (m.wiped) { Store.data.mistakes.length = 0; Store.data.seen.length = 0; Store.data.recent = []; Store.data.hist = {}; Store.data.open = {}; Store.data.log = {}; Store.data.coach = {}; }
       Store.data.epoch = m.data.epoch;
       Store.data.bestStreak = Math.max(m.data.bestStreak || 0, Store.streak());
       c.others = m.others; c.at = Date.now();
@@ -252,7 +253,7 @@ const Sync = {
   changed() { if (typeof UI !== 'undefined' && UI.modal && UI.modal.onSync) UI.modal.onSync(); },
   refresh() {
     if (typeof UI === 'undefined' || UI.modal || !UI.root) return;
-    if (['home', 'map', 'stats', 'tricks', 'practice', 'games', 'daily', 'check', 'puzzle'].includes(UI.cur.name)) { const y = UI.root.scrollTop; go(UI.cur.name, UI.cur.arg); UI.root.scrollTop = y; }
+    if (['home', 'map', 'stats', 'tricks', 'practice', 'games', 'daily', 'check', 'puzzle', 'plMap', 'coach'].includes(UI.cur.name)) { const y = UI.root.scrollTop; go(UI.cur.name, UI.cur.arg); UI.root.scrollTop = y; }
   },
 };
 

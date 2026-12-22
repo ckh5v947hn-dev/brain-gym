@@ -44,22 +44,26 @@ function celebrate() {
 
 /* ---------- a round without stars: warm-up, one topic, a trick, or old mistakes ---------- */
 const trickTopic = q => /%/.test(q.t) ? 'pct' : /<sup>|√/.test(q.t) ? 'pow' : /×/.test(q.t) ? 'mul' : /−/.test(q.t) ? 'sub' : 'add';
+/* how often an old mistake was right since then: three dots */
+const dots3 = n => `<span class="d3">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const backNote = q => `<span class="rev">${icon('undo', 13)} From your mistakes ${dots3(q.n || 0)}</span>`;
 const Train = {
   /* what each kind of round looks like */
   plan(a) {
-    if (a.kind === 'warm') return { title: 'Warm-up', sub: 'Workout · part 1 of 3', color: '#8f7bff', make: () => warmSet(10), quit: () => go('home') };
+    if (a.kind === 'warm') return { title: 'Warm-up', sub: 'Workout · part 1 of 3', color: '#8f7bff', make: () => warmSet(10), quit: () => go('home'), hint: (i, q) => q.back ? backNote(q) : '' };
     if (a.kind === 'trick') {
       const t = trickOf(a.id);
       return { title: t.name, sub: 'Trick practice', color: TRICK_GROUPS[t.g].color, make: () => makeSet(t.gen, TRICK_N).map(q => { q.k = trickTopic(q); return q; }), quit: () => go('trick', { id: a.id }), hint: i => i < 3 ? t.idea : i === 3 ? 'Now without the reminder.' : '' };
     }
-    if (a.kind === 'fix') return { title: 'Mistakes', sub: 'Try them again', color: '#ff7a66', make: () => shuffle(Store.data.mistakes.slice(-10)), quit: () => go('home') };
+    if (a.kind === 'fix') return { title: 'Repeat', sub: 'Your mistakes', color: '#ff7a66', make: () => shuffle((a.early ? Store.data.mistakes.slice() : Store.due()).slice(0, 10)), quit: () => go('coach'), hint: (i, q) => backNote(q) };
+    if (a.kind === 'skill') { const s = skillOf(a.id); return { title: s.name, sub: 'Practice with the coach', color: '#ff7a66', make: () => Coach.set(a.id), quit: () => go('learn', a.id), hint: (i, q) => q.back ? 'You had this one wrong before.' : i < 2 ? s.idea : '' }; }
     const all = a.topic === 'all', T = TOPICS.find(t => t.id === a.topic), D = DIFFS[a.d];
     return { title: all ? 'Everything' : T.name, sub: `Practice · ${D.name}`, color: all ? '#8f7bff' : T.color, make: () => makeSet(all ? poolGen(a.d) : topicGen(a.topic, a.d), 10), quit: () => go('practice') };
   },
-  fix() { if (Store.data.mistakes.length) go('drill', { kind: 'fix' }); },
 };
 
 Screens.drill = a => {
+  if (a.kind === 'fix' && !(a.early ? Store.data.mistakes : Store.due()).length) return Screens.coach();      // nothing left to repeat
   const P = Train.plan(a), S = makeSession({ title: P.title, sub: P.sub, color: P.color, onQuit: P.quit }), day = dayKey();
   let begun = false;
   const begin = () => {
@@ -72,7 +76,8 @@ Screens.drill = a => {
         if (a.kind === 'warm' && a.wk) Workout.finish(0, day);
         if (a.kind === 'trick') Store.mark('t:' + a.id, r.correct);
         Store.finishDrill(N, r.correct, r.time, r.log);
-        go('drillResult', { a, n: N, correct: r.correct, time: r.time, wrong: r.wrong, fresh: a.kind === 'trick' && !learned && r.correct >= TRICK_PASS });
+        const got = a.kind === 'skill' && Coach.done(a.id, r.correct, r.wrong), known = r.log.filter(x => x[3] === 'known').length, later = r.log.filter(x => x[3] === 'later').length;
+        go('drillResult', { a, got, known, later, n: N, correct: r.correct, time: r.time, wrong: r.wrong, fresh: a.kind === 'trick' && !learned && r.correct >= TRICK_PASS });
       },
     });
   };
@@ -93,15 +98,20 @@ Screens.drill = a => {
 };
 
 Screens.drillResult = r => {
-  const a = r.a, P = Train.plan(a), all = r.correct === r.n, left = Store.data.mistakes.length;
+  const a = r.a, P = Train.plan(a), all = r.correct === r.n, left = Store.due().length;
   let title = all ? 'All right!' : r.correct >= r.n * 0.8 ? 'Well done' : r.correct >= r.n * 0.5 ? 'Good practice' : 'Keep at it';
   let tip = '', main = ['Go again', 'again'], more = [['Home', 'home']], ic = 'target';
   if (a.kind === 'warm') { tip = 'Your head is warm. Now the real thing.'; main = [Flow.label(), 'flow']; ic = 'dumbbell'; }
   else if (a.kind === 'fix') {
-    ic = 'undo';
-    title = r.correct ? `${r.correct} fixed` : 'Not yet';
-    tip = left ? `${left} left on the list.` : 'The list is empty. Nothing left to fix.';
-    if (left) main = ['Keep fixing', 'again']; else { main = ['Home', 'home']; more = []; }
+    ic = 'coach';
+    title = r.known ? `${r.known} learned for good` : all ? 'All right!' : r.correct ? `${r.correct} of ${r.n} right` : 'Not yet';
+    tip = [r.later ? `${r.later === 1 ? 'One comes' : r.later + ' come'} back in a few days.` : '', left ? `${left} more for today.` : a.early ? '' : 'That was all for today.'].filter(Boolean).join(' ') || 'They come back on their days.';
+    main = left ? ['Next ones', 'due'] : ['Back to the coach', 'coach']; more = [['Home', 'home']];
+  } else if (a.kind === 'skill') {
+    ic = 'coach';
+    title = r.got ? (all ? 'You have it!' : 'Much better') : 'Not yet';
+    tip = r.got ? 'The old ones still come back on their days, so it sticks.' : `Get ${Coach.PASS} of ${Coach.N} right. Have another look at how it works.`;
+    main = r.got ? ['Back to the coach', 'coach'] : ['Try again', 'again']; more = r.got ? [['Go again', 'again'], ['Home', 'home']] : [['See how it works', 'learn'], ['Coach', 'coach']];
   } else if (a.kind === 'trick') {
     ic = 'bulb';
     const ok = trickLearned(a.id), next = TRICKS.find(t => !trickLearned(t.id));
@@ -138,7 +148,7 @@ Screens.drillResult = r => {
   if (r.fresh) celebrate();
   badgeToasts();
   const acts = {
-    again: () => go('drill', a), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tricks: () => go('tricks'),
+    again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tricks: () => go('tricks'),
     lesson: () => go('trick', { id: a.id }), nexttrick: () => { const t = TRICKS.find(x => !trickLearned(x.id)); if (t) go('trick', { id: t.id }); else go('tricks'); },
     harder: () => { const d = (a.topic === 'all' ? [0, 1, 2, 3] : topicDiffs(a.topic)).find(x => x > a.d); Store.data.last.pd = d; go('drill', Object.assign({}, a, { d })); },
   };
@@ -146,7 +156,7 @@ Screens.drillResult = r => {
     acts,
     onKey: e => {
       if (e.key === 'Enter') { acts[main[1]](); return true; }
-      if (e.key === 'Escape') { if (a.kind === 'trick') go('tricks'); else if (a.kind === 'practice') go('practice'); else go('home'); return true; }
+      if (e.key === 'Escape') { if (a.kind === 'trick') go('tricks'); else if (a.kind === 'fix' || a.kind === 'skill') go('coach'); else if (a.kind === 'practice') go('practice'); else go('home'); return true; }
       return false;
     },
   };

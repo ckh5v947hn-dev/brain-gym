@@ -46,7 +46,7 @@ function makeCrowns(d) {
       const alt = crownSolve(reg, n).find(s => s.some((c, r) => c !== p[r]));
       if (!alt) {
         const size = seqTo(n).map(g => reg.filter(x => x === g).length);
-        if (size.filter(x => x === 1).length > (d < 2 ? 2 : 1) || Math.max(...size) > n * n * 0.42) break;      // too many free gifts, or one color almost everywhere
+        if (size.filter(x => x === 1).length > (n < 7 ? 2 : 1) || Math.max(...size) > n * n * 0.42) break;      // too many free gifts, or one color almost everywhere
         return { n, reg, sol: p };
       }
       /* there is a second answer: give one of its squares to a neighbor color, so it stops working */
@@ -152,7 +152,7 @@ function makeSuns(d) {
 }
 
 /* ---------- Mines: always solvable without a guess ---------- */
-const MINE_CFG = [{ n: 6, mines: 6, secs: 120 }, { n: 8, mines: 11, secs: 180 }, { n: 9, mines: 16, secs: 270 }, { n: 10, mines: 22, secs: 390 }];
+const MINE_CFG = [{ n: 6, mines: 6, easy: true, secs: 120 }, { n: 8, mines: 11, secs: 180 }, { n: 9, mines: 16, secs: 270 }, { n: 10, mines: 22, secs: 390 }];
 const MINE_COST = 15;
 const mineNear = (i, n) => { const r = Math.floor(i / n), c = i % n, o = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if ((a || b) && r + a >= 0 && r + a < n && c + b >= 0 && c + b < n) o.push((r + a) * n + c + b); return o; };
 /* opens square i, and everything around it when no mine is near. Changes `open`, gives the new squares */
@@ -187,12 +187,12 @@ function mineSolve(B, easy) {
   }
 }
 function makeMines(d) {
-  const { n, mines } = MINE_CFG[d], near = seqTo(n * n).map(i => mineNear(i, n));
+  const { n, mines, easy } = MINE_CFG[d], near = seqTo(n * n).map(i => mineNear(i, n));
   for (let t = 0; ; t++) {
     const first = R(1, n - 2) * n + R(1, n - 2), safe = new Set([first, ...near[first]]);
     const m = new Set(shuffle(seqTo(n * n).filter(i => !safe.has(i))).slice(0, mines));
     const B = { n, first, mines: m, near, num: seqTo(n * n).map(i => near[i].filter(k => m.has(k)).length) };
-    if (mineSolve(B, d === 0)) return B;
+    if (mineSolve(B, easy)) return B;
   }
 }
 
@@ -422,7 +422,7 @@ GAMES.push(
       const fresh = () => {
         untell(ctx);
         helped = false;
-        B = ctx.make(() => makeOut(ctx.d, ctx.free ? pick(order.slice().sort((a, b) => a - b)) : order[turn++ % order.length])); cars = B.cars; past = []; drag = null;
+        B = ctx.make(() => makeOut(ctx.d, ctx.at !== undefined ? ctx.at : order[turn++ % order.length])); cars = B.cars; past = []; drag = null;
         ctx.stage.innerHTML = `<div class="oboard">${seqTo(36).map(() => '<i></i>').join('')}<span class="ogate" style="top:${cars[0].r / 6 * 100}%">${icon('right', 18)}</span>${cars.map((k, i) => `<div class="car ${i ? 'k' + i % 5 : 'red'}" data-i="${i}" style="width:${(k.h ? k.len : 1) / 6 * 100}%;height:${(k.h ? 1 : k.len) / 6 * 100}%"><b></b></div>`).join('')}</div><div class="qcap" id="ocap"></div>
           <div class="t24-tools">${hintBtn()}<button class="btn ghost" data-act="undo">${icon('undo', 17)} Undo</button><button class="btn ghost" data-act="again">Restart</button><button class="btn ghost" data-act="skip">${icon('skip', 17)} Skip</button></div>`;
         const b = $('.oboard', ctx.stage);

@@ -106,7 +106,7 @@ function lineOK(L, p) {
 const lineDone = (L, p) => p.length === L.n * L.n && lineOK(L, p);
 
 /* ---------- Pixels (nonogram) ---------- */
-const PIX_CFG = [{ n: 5, fill: 0.66, secs: 120 }, { n: 5, fill: 0.52, secs: 120 }, { n: 7, fill: 0.58, secs: 240 }, { n: 8, fill: 0.56, secs: 360 }];
+const PIX_CFG = [{ n: 5, fill: 0.66, full: 3, secs: 120 }, { n: 5, fill: 0.52, secs: 120 }, { n: 7, fill: 0.58, secs: 240 }, { n: 8, fill: 0.56, secs: 360 }];
 const pixClue = line => { const o = []; let k = 0; for (const v of line) { if (v) k++; else if (k) { o.push(k); k = 0; } } if (k) o.push(k); return o.length ? o : [0]; };
 const pixLines = (g, n) => ({ rows: seqTo(n).map(r => g.slice(r * n, r * n + n)), cols: seqTo(n).map(c => seqTo(n).map(r => g[r * n + c])) });
 /* every way to lay a clue in a line of n */
@@ -134,13 +134,13 @@ function pixSolvable(rows, cols, n) {
   return !g.includes(-1);
 }
 function makePix(d) {
-  const { n, fill } = PIX_CFG[d];
+  const { n, fill, full = 2 } = PIX_CFG[d];
   for (;;) {
     const mirror = Math.random() < 0.7;                              // the same left and right looks like a little creature
     const g = Array(n * n).fill(0);
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) g[r * n + c] = mirror && c >= Math.ceil(n / 2) ? g[r * n + n - 1 - c] : +(Math.random() < fill);
     const { rows, cols } = pixLines(g, n), R1 = rows.map(pixClue), C1 = cols.map(pixClue);
-    if ([...R1, ...C1].filter(c => c[0] === 0).length > 0 || [...R1, ...C1].filter(c => c[0] === n).length > (d === 0 ? 3 : 2)) continue;
+    if ([...R1, ...C1].filter(c => c[0] === 0).length > 0 || [...R1, ...C1].filter(c => c[0] === n).length > full) continue;
     if (pixSolvable(R1, C1, n)) return { n, grid: g, rows: R1, cols: C1 };
   }
 }
@@ -722,7 +722,7 @@ GAMES.push({
       const ok = v !== null && sameNum(v, q.a), fast = cd.left() > limit - t;
       cd.stop(); pad.lock(true); pad.mark(ok ? 'ok' : 'bad'); log.push([q.k, ok]);
       if (ok) { const up = fast ? 2 : 1; right++; score += up; at += up; top = Math.max(top, at); sfx(fast ? 'star' : 'ok'); }
-      else { lives--; at = Math.max(from, at - 2); sfx('bad'); pad.shake(); pad.note(`${v === null ? 'Too late. ' : ''}Right answer: <b>${fmtAns(q)}</b>`); Store.miss(q); }
+      else { lives--; at = Math.max(from, at - 2); sfx('bad'); pad.shake(); pad.note(`${v === null ? 'Too late. ' : ''}Right answer: <b>${fmtAns(q)}</b>`); Store.miss(q, v); }
       ctx.hud({ score, lives });
       ctx.later(() => { if (lives > 0) next(); else { Store.tally(log); ctx.end({ score, answered: tries, correct: right, stats: [['Right answers', right], ['Got to', DIFFS[LADDER[Math.min(79, top)].d].name]] }); } }, ok ? 420 : 2200);
     };

@@ -21,3 +21,13 @@ const TOUCH = typeof window !== 'undefined' && typeof matchMedia === 'function'
   && (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && matchMedia('(pointer: coarse)').matches;
 const tx = (mouse, touch) => TOUCH ? touch : mouse;
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+/* the day n days from today (or from a given day), as a key */
+const dayPlus = (n, from) => { const d = from ? new Date(from + 'T12:00') : new Date(); d.setDate(d.getDate() + n); return dayKey(d); };
+const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h; };
+/* runs fn with luck that depends only on the word, so every device gets the same result */
+function withSeed(word, fn) {
+  const real = Math.random;
+  let a = strHash(word) || 1;
+  Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  try { return fn(); } finally { Math.random = real; }
+}
