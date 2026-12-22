@@ -97,7 +97,7 @@ Screens.home = () => {
     ['open-diff', 'dumbbell', '#4da3ff', 'Math levels', `${DIFFS.reduce((n, d) => n + Store.passedOf(d.id), 0)} of 100`, lv.diff],
     ['nav-games', 'games', '#ff8a4d', 'Mind games', GAMES.filter(g => Store.game(g.id).plays).length < 8 && !Find.begun() ? 'Find yours' : `${GAMES.length} games`],
     ['open-practice', 'target', '#3ddc97', 'Practice', 'Tables, topics'],
-    ['open-tricks', 'bulb', '#ffd166', 'Tricks', `${tricksLearned()} of ${TRICKS.length}`],
+    ['open-tricks', 'bulb', '#ffd166', 'Tricks', allLearned() ? `${allLearned()} learned` : 'Think faster'],
     ['open-coach', 'coach', '#ff7a66', 'Coach', nLearn ? `${nLearn} to learn` : 'Your week', '', nLearn],
     ['open-duels', 'duel', '#35d7e6', 'Challenge', 'a friend'],
   ];
@@ -435,7 +435,7 @@ Screens.level = ({ diff, idx, wk }) => {
         if (wk) Workout.finish(1, day);
         if (hide && st) Store.mark(Hide.key(diff, idx), st);
         const r = Store.finishLevel(diff, idx, st, time, correct, log);
-        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk, seed, hide });
+        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk, seed, hide, fast: hide ? [] : Faster.of(qs, log) });
       },
     });
   };
@@ -497,6 +497,7 @@ Screens.levelResult = r => {
       <p class="res-tip">${tip}</p>
       ${easy ? `<button class="tiplink" data-act="open-jump">${icon('jump', 15)} Three fast levels. <b>Jump ahead?</b></button>` : ''}
       ${mistakesHTML(r.wrong)}
+      ${easy ? '' : fastCard(r.fast)}
       <div class="res-btns">
         <button class="btn primary big" data-act="${pAct}">${primary} ${kbd('Enter')}</button>
         ${passed || r.wk ? `<button class="btn ghost" data-act="retry">${icon('undo', 16)} ${passed ? 'Play again' : 'Try again'}</button>` : ''}
@@ -505,10 +506,11 @@ Screens.levelResult = r => {
       </div>
     </div>
   </div>`;
-  setTimeout(() => sfx(passed ? 'win' : 'lose'), 250);
-  if (r.stars === 3 && r.before < 3) celebrate();
+  if (!r.quiet) setTimeout(() => sfx(passed ? 'win' : 'lose'), 250);
+  if (r.stars === 3 && r.before < 3 && !r.quiet) celebrate();
   badgeToasts();
   const acts = {
+    fast: fastGo(r.fast, 'levelResult', r),
     flow: () => Flow.go(),
     retry: () => go('level', { diff: r.diff, idx: r.idx, wk: r.wk }),
     next: () => go('level', { diff: r.diff, idx: r.idx + 1 }),
@@ -548,7 +550,7 @@ Screens.game = arg => {
         <h1>${G.name}</h1>
         <p class="gblurb">${timed ? 'Solve as many boards as you can.' : G.blurb}</p>
         ${demoHTML(id)}
-        ${teach ? '' : Lesson.button(id)}
+        ${teach ? '' : howRow(id)}
         ${auto() ? `<div class="autod" style="--acc:${DIFFS[d].color}"><b>${DIFFS[d].name}</b><span>${G.modes[d]}</span></div>`
         : `<div class="seg">${DIFFS.map((x, i) => `<button class="${i === d ? 'on' : ''}" data-act="set-d" data-d="${i}" style="--acc:${x.color}">${x.name}</button>`).join('')}</div>
         <div class="seg-note">${G.modes[d]}</div>`}
@@ -568,7 +570,7 @@ Screens.game = arg => {
   const how = () => openHow(id, { end: `Play ${DIFFS[d].name}`, onEnd: start, onClose: draw });
   return {
     acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, out: () => { sayOut(id); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, /* the player picks: begin at what the app had picked */
-      auto: () => { if (auto()) { st.man = 1; st.d = d; } else { delete st.man; d = Auto.of(id); } Store.save(); sfx('key'); draw(); }, levels: out, start, how, anew: () => { delete Store.data.open[openKey(id, d)]; start(); } },
+      auto: () => { if (auto()) { st.man = 1; st.d = d; } else { delete st.man; d = Auto.of(id); } Store.save(); sfx('key'); draw(); }, levels: out, start, how, think: learnGo(id, wk || timed ? arg : undefined), anew: () => { delete Store.data.open[openKey(id, d)]; start(); } },
     onKey: e => {
       if (e.key === 'Enter') { if (teach) how(); else start(); return true; }
       if (e.key === 'Escape') { out(); return true; }
@@ -768,7 +770,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.6</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.7</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -850,6 +852,9 @@ const Global = {
   'open-practice': () => go('practice'),
   'practice-topic': el => go('practice', { topic: el.dataset.id }),
   'open-tricks': () => go('tricks'),
+  'trick-tab': el => { if (el.dataset.k !== trickTab) { sfx('key'); go('tricks', el.dataset.k); } },
+  'open-think': el => go('think', { id: el.dataset.id }),
+  'open-memo': el => go('memo', { id: el.dataset.id }),
   'open-trick': el => go('trick', { id: el.dataset.id }),
   'open-ways': () => go('ways'),
   'open-tables': () => go('tables'),
@@ -919,6 +924,13 @@ window.addEventListener('DOMContentLoaded', () => {
   let day = dayKey();
   const newDay = () => { if (document.hidden || UI.modal || dayKey() === day) return; day = dayKey(); Sync.refresh(); };      // the app stayed open over night
   document.addEventListener('visibilitychange', newDay); window.addEventListener('focus', newDay); setInterval(newDay, 60000);
+  UI.root.addEventListener('scroll', () => document.documentElement.classList.toggle('scrolled', UI.root.scrollTop > 6), { passive: true });
+  if (navigator.standalone) {                                                      // the iPhone app: is the page shorter than the screen? (style.css, bug 301108)
+    let t = 0; const root = document.documentElement;
+    const look = () => { const top = parseFloat(getComputedStyle(root).getPropertyValue('--sat')) || 0, gap = screen.height - window.innerHeight; root.classList.toggle('short', top > 0 && gap > 20 && gap < 130 && window.innerHeight > window.innerWidth); };
+    const soon = ms => { clearTimeout(t); t = setTimeout(look, ms); };
+    soon(1300); window.addEventListener('resize', () => soon(400)); document.addEventListener('visibilitychange', () => soon(700));
+  }
   new MutationObserver(fitAll).observe(UI.root, { childList: true, subtree: true, characterData: true });
   window.addEventListener('resize', fitAll);
   Duel.tidy();

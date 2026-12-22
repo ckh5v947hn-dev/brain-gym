@@ -81,7 +81,7 @@ Screens.drill = a => {
         if (a.kind === 'trick') Store.mark('t:' + a.id, r.correct);
         Store.finishDrill(N, r.correct, r.time, r.log);
         const got = a.kind === 'skill' && Coach.done(a.id, r.correct, r.wrong), known = r.log.filter(x => x[3] === 'known').length, later = r.log.filter(x => x[3] === 'later').length;
-        go('drillResult', { a, got, known, later, n: N, correct: r.correct, time: r.time, wrong: r.wrong, up: map ? Tables.of(3).filter(p => !green.has(p)) : null, fresh: a.kind === 'trick' && !learned && r.correct >= TRICK_PASS });
+        go('drillResult', { a, got, known, later, n: N, correct: r.correct, time: r.time, wrong: r.wrong, up: map ? Tables.of(3).filter(p => !green.has(p)) : null, fast: a.kind === 'warm' || (a.kind === 'practice' && !Hide.on()) ? Faster.of(qs, r.log) : [], fresh: a.kind === 'trick' && !learned && r.correct >= TRICK_PASS });
       },
     });
   };
@@ -129,7 +129,8 @@ Screens.drillResult = r => {
     tip = r.correct >= TRICK_PASS ? (r.fresh ? 'It is yours now. Use it in the levels.' : 'You still know it.') : `Get ${TRICK_PASS} of ${TRICK_N} right to learn it.`;
     if (r.correct >= TRICK_PASS && ok) { main = next ? [`Next: ${next.name}`, 'nexttrick'] : ['All tricks', 'tricks']; more = [r.fresh && tricksLearned() > 2 ? ['Which way is easiest?', 'ways'] : ['Go again', 'again'], ['All tricks', 'tricks']]; if (!next) more.pop(); }
     else { main = ['Try again', 'again']; more = [['See the trick', 'lesson'], ['All tricks', 'tricks']]; }
-    if (a.back) { if (main[1] === 'again') more[1] = ['To the level', 'back']; else { main = ['To the level', 'back']; more = [['Go again', 'again']]; } }      // opened from a level: that is where the player was going
+    const to = a.back && (a.back.label || 'To the level');
+    if (a.back) { if (main[1] === 'again') more[1] = [to, 'back']; else { main = [to, 'back']; more = [['Go again', 'again']]; } }      // opened from a level: that is where the player was going
   } else {
     const st = Store.data.topics[a.topic], d2 = a.topic === 'all' ? [0, 1, 2, 3] : topicDiffs(a.topic), up = d2.find(d => d > a.d);
     tip = st && st.a >= 10 ? `${P.title}: ${Math.round(st.c / st.a * 100)}% right over ${st.a} questions.` : 'Every round makes it a little faster.';
@@ -149,17 +150,18 @@ Screens.drillResult = r => {
       </div>
       <p class="res-tip">${tip}</p>
       ${mistakesHTML(r.wrong)}
+      ${fastCard(r.fast)}
       <div class="res-btns">
         <button class="btn primary big" data-act="${main[1]}">${main[0]} ${kbd('Enter')}</button>
         ${more.map(([t, act]) => `<button class="btn ghost" data-act="${act}">${t}</button>`).join('')}
       </div>
     </div>
   </div>`;
-  setTimeout(() => sfx(r.fresh || all ? 'win' : 'star'), 200);
+  if (!r.quiet) setTimeout(() => sfx(r.fresh || all ? 'win' : 'star'), 200);
   if (r.fresh || (a.kind === 'tables' && r.up.length && Tables.count(3) === Tables.all.length)) celebrate();
   badgeToasts();
   const acts = {
-    again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tables: () => go('tables', { back: a.back }), tricks: () => go('tricks'), ways: () => go('ways'),
+    fast: fastGo(r.fast, 'drillResult', r), again: () => go('drill', a), due: () => go('drill', { kind: 'fix' }), coach: () => go('coach'), learn: () => go('learn', a.id), home: () => go('home'), flow: () => Flow.go(), topics: () => go('practice'), tables: () => go('tables', { back: a.back }), tricks: () => go('tricks'), ways: () => go('ways'),
     lesson: () => go('trick', { id: a.id, back: a.back }), back: a.back, nexttrick: () => { const t = TRICKS.find(x => !trickLearned(x.id)); if (t) go('trick', { id: t.id }); else go('tricks'); },
     harder: () => { const d = (a.topic === 'all' ? [0, 1, 2, 3] : topicDiffs(a.topic)).find(x => x > a.d); Store.data.last.pd = d; go('drill', Object.assign({}, a, { d })); },
   };
@@ -254,25 +256,28 @@ Screens.practice = arg => {
 };
 
 /* ---------- tricks ---------- */
-Screens.tricks = () => {
+Screens.tricks = tab => {
+  if (tab) trickTab = tab;
   const n = tricksLearned(), next = TRICKS.find(t => !trickLearned(t.id));
   UI.root.innerHTML = `<div class="page">${topbar('')}
-    <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Tricks</h1><span>${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</span></div><div class="sub-r"><b>${n}</b> / ${TRICKS.length} learned</div></div>
-    ${waysCard()}
-    ${TRICK_GROUPS.map((G, g) => `<h2 class="sec" style="color:${G.color}">${G.name}</h2>
+    <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Tricks</h1><span>${n + Think.learned() + Memo.learned()} learned so far</span></div></div>
+    ${trickTabs()}
+    ${trickTab === 'think' ? thinkList() : trickTab === 'memo' ? memoList() : `<p class="lt-p">${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</p>${waysCard()}${mathTricks(next)}`}
+  </div>`;
+  return { onKey: e => {
+    if (e.key === 'Escape') { go('home'); return true; }
+    if (e.key === 'Enter' && trickTab === 'math' && next) { go('trick', { id: next.id }); return true; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const l = ['math', 'think', 'memo'], k = l.indexOf(trickTab) + (e.key === 'ArrowLeft' ? -1 : 1); if (l[k]) { sfx('key'); go('tricks', l[k]); } return true; }
+    return false;
+  } };
+};
+const mathTricks = next => `${TRICK_GROUPS.map((G, g) => `<h2 class="sec" style="color:${G.color}">${G.name}</h2>
       <div class="tricks">${TRICKS.filter(t => t.g === g).map(t => {
         const m = Store.markOf('t:' + t.id), ok = m >= TRICK_PASS;
         return `<button class="trick ${ok ? 'ok' : ''} ${next && next.id === t.id ? 'next' : ''}" data-act="open-trick" data-id="${t.id}" style="--acc:${G.color}">
           <span class="tr-top"><b>${t.name}</b>${ok ? `<i class="tr-ok">${icon('check', 14)}</i>` : m ? `<i class="tr-m">${m}/${TRICK_N}</i>` : ''}</span>
           <span class="tr-eg ${(trickEg(t) + (ok ? t.ans : '?')).length > 13 ? 'long' : ''}">${trickEg(t)}${/\?$/.test(trickEg(t)) ? ` <strong>${ok ? 'No' : ''}</strong>` : ` <span><em>=</em> <strong>${ok ? t.ans : '?'}</strong></span>`}</span></button>`;
-      }).join('')}</div>`).join('')}
-  </div>`;
-  return { onKey: e => {
-    if (e.key === 'Escape') { go('home'); return true; }
-    if (e.key === 'Enter' && next) { go('trick', { id: next.id }); return true; }
-    return false;
-  } };
-};
+      }).join('')}</div>`).join('')}`;
 
 Screens.trick = ({ id, back }) => {
   const i = TRICKS.findIndex(t => t.id === id), T = TRICKS[i], G = TRICK_GROUPS[T.g], ok = trickLearned(id), done = Store.markOf('do:' + id) > 0, first = !ok && !done;
@@ -281,7 +286,7 @@ Screens.trick = ({ id, back }) => {
   if (first) two.reverse();                                                              // new trick: first together, then alone
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
     <div class="gintro lesson">
-      <button class="btn ghost sm gback" data-act="leave">${icon('left', 16)} ${back ? 'Level' : 'Tricks'}</button>
+      <button class="btn ghost sm gback" data-act="leave">${icon('left', 16)} ${back ? back.label || 'Level' : 'Tricks'}</button>
       ${back ? '' : `<div class="tnav"><button class="ibtn" data-act="prev" title="Previous trick" ${i ? '' : 'disabled'}>${icon('left', 18)}</button><button class="ibtn" data-act="next" title="Next trick" ${i < TRICKS.length - 1 ? '' : 'disabled'}>${icon('right', 18)}</button></div>`}
       <div class="intro-badge">${ok ? `${icon('check', 14)} Learned` : `${icon('bulb', 15)} Trick ${i + 1} of ${TRICKS.length}`}</div>
       <h1>${T.name}</h1>
@@ -387,13 +392,14 @@ Screens.dailyPlay = () => {
       if (first) Daily.save(total, day);
       delete Store.data.open[key];
       Store.finishDrill(r.log.length, r.correct, r.time, r.log);
-      go('dailyResult', { r, total, first, best: old, day });
+      go('dailyResult', { r, total, first, best: old, day, fast: Faster.of(qs, r.log) });
     },
   });
   if (first) { S.every(keep, 5000); S.saved = 'The clock is stopped. Your place stays saved.'; }
   return { acts: S.acts, dispose: () => { keep(); S.dispose(); }, freeze: a => { keep(); S.freeze(a); }, onKey: S.onKey };
 };
-Screens.dailyResult = ({ r, total, first, best, day }) => {
+Screens.dailyResult = a => {
+  const { r, total, first, best, day } = a;
   const isBest = first && best !== null && total < best, wrong = r.log.length - r.correct;
   UI.root.innerHTML = `<div class="page narrow" style="--acc:#ff6fb1">
     <div class="res-card pass">
@@ -402,13 +408,14 @@ Screens.dailyResult = ({ r, total, first, best, day }) => {
       <div class="res-score"><b>${secs1(total)}</b><span>${wrong ? `${secs1(r.time)} + ${wrong * Daily.PENALTY}s for ${wrong} mistake${wrong === 1 ? '' : 's'}` : 'no mistakes'}</span></div>
       ${weekBars()}
       ${mistakesHTML(r.wrong)}
+      ${fastCard(a.fast)}
       <div class="res-btns"><button class="btn primary big" data-act="nav-home">Home ${kbd('Enter')}</button><button class="btn ghost" data-act="share">${icon('share', 16)} ${tx('Copy result', 'Share')}</button>${r.wrong.length ? `<button class="btn ghost" data-act="open-fix">Fix my mistakes</button>` : ''}</div>
     </div>
   </div>`;
-  setTimeout(() => sfx('win'), 200);
-  if (isBest || (first && !wrong)) celebrate();
+  if (!a.quiet) setTimeout(() => sfx('win'), 200);
+  if ((isBest || (first && !wrong)) && !a.quiet) celebrate();
   badgeToasts();
-  return { acts: { share: () => shareText(dailyText(r, total)), 'open-fix': () => go('drill', { kind: 'fix', early: true, last: r.wrong.length }) }, onKey: e => { if (e.key === 'Enter' || e.key === 'Escape') { go('home'); return true; } return false; } };
+  return { acts: { fast: fastGo(a.fast, 'dailyResult', a), share: () => shareText(dailyText(r, total)), 'open-fix': () => go('drill', { kind: 'fix', early: true, last: r.wrong.length }) }, onKey: e => { if (e.key === 'Enter' || e.key === 'Escape') { go('home'); return true; } return false; } };
 };
 
 /* ---------- the puzzle of the day ---------- */

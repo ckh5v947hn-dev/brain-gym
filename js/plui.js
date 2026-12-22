@@ -19,7 +19,7 @@ function levelIntro(id, wk) {
         <h1>${G.name}</h1>
         <p class="gblurb">${G.blurb}</p>
         ${demoHTML(id)}
-        ${teach ? '' : Lesson.button(id)}
+        ${teach ? '' : howRow(id)}
         <div class="plnow">
           <div class="plnow-t"><b>${next ? LV(next) : 'All levels solved'}</b><span>${next ? PL.note(id, next) : 'Wow!'}</span></div>
           <div class="dbar"><i style="width:${done / PL.N * 100}%"></i></div>
@@ -37,7 +37,7 @@ function levelIntro(id, wk) {
   const map = () => go('plMap', id), start = () => next ? go('plPlay', { id, n: next, wk }) : map();
   const how = () => openHow(id, { end: next ? `Play level ${next}` : 'Play', onEnd: start, onClose: draw });
   return {
-    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, out: () => { sayOut(id); draw(); }, start, how, map, clock: () => go('game', { id, clock: true, wk }) },
+    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, out: () => { sayOut(id); draw(); }, start, how, think: learnGo(id, wk ? { id, wk } : undefined), map, clock: () => go('game', { id, clock: true, wk }) },
     onKey: e => {
       if (e.key === 'Enter') { if (teach) how(); else start(); return true; }
       if (e.key === 'Escape') { go(wk ? 'home' : 'games'); return true; }
@@ -127,12 +127,13 @@ Screens.plResult = r => {
         ${main[1] === 'map' ? '' : wk ? `<button class="btn ghost" data-act="next">${next ? 'One more level' : 'All levels'}</button>` : '<button class="btn ghost" data-act="map">All levels</button>'}
         ${wk ? '' : duelLink()}
       </div>
+      ${!wk && stars < 3 && THINK[id] && Think.next(id) ? `<button class="tlink tli" data-act="think">${icon('bulb', 16)} Learn a trick for ${G.name}</button>` : ''}
     </div>
   </div>`;
   setTimeout(() => sfx('win'), 200);
   if (tenth || (stars === 3 && r.first)) celebrate();
   badgeToasts();
-  const acts = { flow: () => Flow.go(), next: () => next ? go('plPlay', { id, n: next }) : go('plMap', id), again: () => go('plPlay', { id, n, wk }), map: () => go('plMap', id), duel: () => go('duels', { k: 'b', id, d: Math.min(3, Math.floor((n - 1) / 13)) }) };
+  const acts = { think: learnGo(id), flow: () => Flow.go(), next: () => next ? go('plPlay', { id, n: next }) : go('plMap', id), again: () => go('plPlay', { id, n, wk }), map: () => go('plMap', id), duel: () => go('duels', { k: 'b', id, d: Math.min(3, Math.floor((n - 1) / 13)) }) };
   return {
     acts,
     onKey: e => {
