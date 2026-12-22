@@ -10,6 +10,7 @@ function go(name, arg) {
   UI.root.innerHTML = '';
   UI.cur = Screens[name](arg) || {};
   UI.cur.name = name; UI.cur.arg = arg;
+  drawTabs(name);
   UI.root.scrollTop = 0;
 }
 
@@ -18,15 +19,22 @@ const diffOf = id => DIFFS.find(d => d.id === id);
 const starRow = (n, size = 14) => [1, 2, 3].map(i => `<span class="s ${i <= n ? 'on' : ''}">${icon('star', size, true)}</span>`).join('');
 const kbd = t => `<kbd>${t}</kbd>`;
 
+/* the bar at the bottom on a phone (style.css hides it on bigger screens) */
+const TABS = [['home', 'Home', 'home'], ['games', 'Games', 'games'], ['stats', 'Stats', 'chart']];
+function drawTabs(name) {
+  const el = $('#tabs'); if (!el) return;
+  const on = { home: 'home', map: 'home', practice: 'home', tricks: 'home', games: 'games', stats: 'stats' }[name];
+  document.body.classList.toggle('tabbed', !!on);
+  el.innerHTML = on ? TABS.map(([id, t, ic]) => `<button class="${id === on ? 'on' : ''}" data-act="nav-${id}">${icon(ic, 22)}<span>${t}</span></button>`).join('') : '';
+}
 const topbar = active => `
 <header class="top">
-  <button class="brand" data-act="nav-home">${LOGO}<span>Brain Gym</span></button>
+  <button class="brand" data-act="nav-home" aria-label="Home">${LOGO}<span>Brain Gym</span></button>
   <nav class="nav">
-    <button class="${active === 'home' ? 'on' : ''}" data-act="nav-home">${icon('home', 17)}<span>Home</span></button>
-    <button class="${active === 'stats' ? 'on' : ''}" data-act="nav-stats">${icon('chart', 17)}<span>Stats</span></button>
+    ${TABS.map(([id, t, ic]) => `<button class="${active === id ? 'on' : ''}" data-act="nav-${id}">${icon(ic, 17)}<span>${t}</span></button>`).join('')}
   </nav>
   <div class="top-r">
-    <div class="chip flame" title="Days in a row">${icon('flame', 17)} <b>${Store.streak()}</b></div>
+    <div class="chip flame" title="Days in a row. One rest day a week is fine.">${icon('flame', 17)} <b>${Store.streak()}</b></div>
     <div class="chip star" title="Stars collected">${icon('star', 16, true)} <b>${Store.stars()}</b></div>
     <button class="ibtn" data-act="settings" title="Settings">${icon('sliders', 19)}</button>
   </div>
@@ -46,17 +54,60 @@ const weekDots = () => {
   return `<div class="week">${out.join('')}</div>`;
 };
 
+/* ---------- favorite games ---------- */
+/* a mark that goes up by one with every tap on the heart (odd = a favorite), so it stays the same on all devices */
+const isFav = id => Store.markOf('f:' + id) % 2 === 1;
+const favGames = () => GAMES.filter(g => isFav(g.id));
+const flipFav = id => { Store.mark('f:' + id, Store.markOf('f:' + id) + 1); Store.save(); };
+
 /* ---------- home ---------- */
+const gameCards = (list, tag = {}) => { const begun = GAMES.some(g => Store.game(g.id).plays); return `<div class="games">${list.map(g => {     // to a new player all games are new: then the word says nothing
+  const n = gameStars(g.id);
+  return `<button class="gcard" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}">
+    <div class="gicon">${icon(g.icon, 24)}</div>
+    <div class="gtxt"><div class="gname">${g.name}${isFav(g.id) ? `<i class="gheart" title="A favorite">${icon('heart', 13, true)}</i>` : ''}</div><div class="gtag">${g.tag}</div></div>
+    ${tag[g.id] || Store.game(g.id).plays || begun ? `<div class="gbest ${tag[g.id] ? 'hot' : ''}">${tag[g.id] || (Store.game(g.id).plays ? `<span class="gst">${icon('star', 12, true)}</span> <b>${n}</b> / 12` : 'New')}</div>` : ''}
+    <p>${g.blurb}</p>
+  </button>`;
+}).join('')}</div>`; };
+/* four games for the home page: the game of the day, a favorite, what was played last, then something never tried */
+function homeGames() {
+  const today = Workout.game(), out = [today], add = g => { if (g && out.length < 4 && !out.includes(g)) out.push(g); };
+  const favs = favGames(); if (favs.length) add(favs[strHash('fav ' + dayKey()) % favs.length]);
+  Store.data.recent.slice(0, 2).forEach(id => add(GAMES.find(g => g.id === id)));
+  const start = strHash(dayKey()) % GAMES.length, ring_ = GAMES.map((_, i) => GAMES[(start + i * 7) % GAMES.length]);
+  ring_.filter(g => !Store.game(g.id).plays).forEach(add); ring_.forEach(add);
+  return out;
+}
+/* a small line of the last scores */
+const spark = (id, d) => {
+  const h = (Store.data.hist[id + ':' + d] || []).slice(-10);
+  if (h.length < 3) return '';
+  const top = Math.max(1, ...h);
+  return `<div class="spark" title="Your last ${h.length} scores">${h.map((v, i) => `<i class="${i === h.length - 1 ? 'now' : ''}" style="height:${Math.max(8, Math.round(v / top * 100))}%"></i>`).join('')}</div><div class="spark-l">Your last ${h.length} scores</div>`;
+};
+
 Screens.home = () => {
   const next = Store.nextLevel(), D = diffOf(next.diff), Lv = LEVELS[next.diff][next.idx];
   const today = Store.today(), left = Math.max(0, DAILY_GOAL - today), rank = Store.rank(), stars = Store.stars();
-  UI.root.innerHTML = `<div class="page">${topbar('home')}
-    <section class="hero" style="--acc:${D.color}">
-      <div class="hero-l">
-        <div class="eyebrow">${stars || Store.data.totals.rounds ? 'Keep going' : 'Start here'}</div>
+  const steps = Workout.steps(), open = steps.filter(x => !x.done).length, cur = steps.findIndex(x => !x.done), wdone = open === 0 || Workout.done();
+  const streak = Store.streak(), fresh = !stars && !Store.data.totals.rounds;
+  const h = new Date().getHours(), hello = h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const nFix = Store.data.mistakes.length, nTricks = tricksLearned();
+  const dt = Daily.time(), today4 = homeGames(), ms = Check.last(), pt = Puzzle.time(), PG = Puzzle.of().game;
+  const heroL = wdone ? `
+        <div class="eyebrow">${icon('check', 14)} Today's workout is done</div>
         <h1>${D.name} <span>·</span> Level ${next.idx + 1}</h1>
         <p>${Lv.t}</p>
-        <button class="btn primary big" data-act="continue">${icon('play', 16, true)} Play ${kbd('Enter')}</button>
+        <button class="btn primary big" data-act="continue">${icon('play', 16, true)} Play ${kbd('Enter')}</button>` : `
+        <div class="eyebrow">${fresh ? 'Start here' : hello}</div>
+        <h1>Today's workout</h1>
+        <p>${open < 3 ? `${open} part${open === 1 ? '' : 's'} left. Keep going.` : streak && !today ? `Play today to keep your ${streak}-day streak.` : '3 short parts · about 5 minutes'}</p>
+        <div class="wsteps">${steps.map((x, i) => `<span class="wstep ${x.done ? 'done' : i === cur ? 'cur' : ''}"><i>${x.done ? icon('check', 14) : i + 1}</i><span><b>${x.name}</b><small>${x.done ? 'Done' : x.sub}</small></span></span>`).join('')}</div>
+        <button class="btn primary big" data-act="workout">${icon('play', 16, true)} ${open === 3 ? 'Start workout' : 'Continue'} ${kbd('Enter')}</button>`;
+  UI.root.innerHTML = `<div class="page">${topbar('home')}
+    <section class="hero" style="--acc:${wdone ? D.color : '#8f7bff'}">
+      <div class="hero-l">${heroL}
       </div>
       <div class="hero-r">
         ${ring(today / DAILY_GOAL, `<b>${Math.min(today, DAILY_GOAL)}</b><small>/${DAILY_GOAL}</small>`)}
@@ -67,6 +118,16 @@ Screens.home = () => {
         </div>
       </div>
     </section>
+
+    <h2 class="sec">Train <small>get sharper, step by step</small></h2>
+    <div class="trio">
+      <button class="tcard ${dt === null ? '' : 'okay'}" data-act="open-daily" style="--acc:#ff6fb1"><div class="gicon">${icon('calendar', 24)}</div><div class="ttxt"><b>Daily math</b><span>${dt !== null ? 'Done for today' : Daily.open() ? 'Started, go on' : '10 new questions'}</span></div><i class="tmeta ${dt === null ? 'hot' : ''}">${dt === null ? 'Today' : fmtTime(Math.round(dt))}</i></button>
+      <button class="tcard ${pt === null ? '' : 'okay'}" data-act="open-puzzle" style="--acc:${PG.color}"><div class="gicon">${icon(PG.icon, 24)}</div><div class="ttxt"><b>Daily puzzle</b><span>${pt !== null ? 'Solved' : Puzzle.open() ? `${PG.name}, go on` : PG.name}</span></div><i class="tmeta ${pt === null ? 'hot' : ''}">${pt === null ? 'Today' : fmtTime(Math.round(pt))}</i></button>
+      <button class="tcard" data-act="open-check" style="--acc:#8f7bff"><div class="gicon">${icon('route', 24)}</div><div class="ttxt"><b>Math check</b><span>${ms === null ? 'Find your level' : 'Your math score'}</span></div><i class="tmeta ${ms === null ? 'hot' : ''}">${ms === null ? '2 min' : ms + ' / 100'}</i></button>
+      <button class="tcard" data-act="open-practice" style="--acc:#4da3ff"><div class="gicon">${icon('target', 24)}</div><div class="ttxt"><b>Practice</b><span>One topic, 10 questions</span></div><i class="tmeta">${TOPICS.length} topics</i></button>
+      <button class="tcard" data-act="open-tricks" style="--acc:#ffd166"><div class="gicon">${icon('bulb', 24)}</div><div class="ttxt"><b>Tricks</b><span>Shortcuts for hard sums</span></div><i class="tmeta">${nTricks} / ${TRICKS.length}</i></button>
+      <button class="tcard ${nFix ? '' : 'idle'}" data-act="open-fix" style="--acc:#ff7a66" ${nFix ? '' : 'disabled'}><div class="gicon">${icon('undo', 24)}</div><div class="ttxt"><b>Mistakes</b><span>${nFix ? 'Try them once more' : 'Nothing to fix. Nice.'}</span></div><i class="tmeta ${nFix ? 'hot' : ''}">${nFix ? nFix + ' to fix' : icon('check', 13)}</i></button>
+    </div>
 
     <h2 class="sec">Mental math <small>100 levels · do them in your head</small></h2>
     <div class="diffs">${DIFFS.map(d => {
@@ -79,51 +140,47 @@ Screens.home = () => {
       </button>`;
     }).join('')}</div>
 
-    <h2 class="sec">Mind games <small>each one in 4 difficulties</small></h2>
-    <div class="games">${GAMES.map(g => {
-      const best = Math.max(0, ...Store.game(g.id).best);
-      return `<button class="gcard" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}">
-        <div class="gicon">${icon(g.icon, 24)}</div>
-        <div class="gtxt"><div class="gname">${g.name}</div><div class="gtag">${g.tag}</div></div>
-        <div class="gbest">${best ? `Best <b>${best}</b>` : 'New'}</div>
-        <p>${g.blurb}</p>
-      </button>`;
-    }).join('')}</div>
+    <h2 class="sec">Mind games <small>logic, memory, focus</small><button class="more" data-act="nav-games">All ${GAMES.length} ${icon('right', 15)}</button></h2>
+    ${gameCards(today4, { [today4[0].id]: 'Today' })}
 
     <footer class="foot">Rank: <b>${rank.name}</b>${rank.next ? ` · ${rank.next.at - stars} more star${rank.next.at - stars === 1 ? '' : 's'} to become <b>${rank.next.name}</b>` : ' · the top rank'}</footer>
   </div>`;
+  const main = () => wdone ? go('level', next) : Flow.go();
   return {
-    acts: { continue: () => go('level', next) },
-    onKey: e => { if (e.key === 'Enter') { go('level', next); return true; } return false; },
+    acts: { continue: () => go('level', next), workout: () => Flow.go() },
+    onKey: e => { if (e.key === 'Enter') { main(); return true; } return false; },
   };
 };
 
 /* ---------- level map ---------- */
 Screens.map = diff => {
   const D = diffOf(diff), lv = LEVELS[diff];
-  const firstOpen = lv.findIndex((_, i) => Store.levelStars(diff, i) === 0);
+  const gate = Store.passedGate(diff), cur = lv.findIndex((_, i) => i > gate && Store.levelStars(diff, i) === 0);
   UI.root.innerHTML = `<div class="page" style="--acc:${D.color}">${topbar('')}
     <div class="map-head">
       <button class="btn ghost sm" data-act="nav-home">${icon('left', 16)} Home</button>
       <div class="map-title"><h1>${D.name}</h1><span>${Store.passedOf(diff)} / 25 levels · ${icon('star', 13, true)} ${Store.starsOf(diff)} / 75</span></div>
       <div class="seg small">${DIFFS.map(d => `<button class="${d.id === diff ? 'on' : ''}" data-act="open-diff" data-id="${d.id}" style="--acc:${d.color}">${d.name}</button>`).join('')}</div>
     </div>
-    <div class="map-grid">${lv.map((l, i) => {
-      const st = Store.levelStars(diff, i), open = Store.unlocked(diff, i);
-      const cls = [!open ? 'locked' : st ? 'done' : '', i === firstOpen && open ? 'cur' : '', l.cp ? 'cp' : '', l.final ? 'final' : ''].join(' ');
-      return `<button class="tile ${cls}" ${open ? `data-act="play-level" data-i="${i}"` : 'disabled'}>
-        <span class="tnum">${l.final ? icon('trophy', 15) : l.cp ? icon('flag', 14) : ''}${i + 1}</span>
-        <span class="tname">${l.t}</span>
-        <span class="tstars">${open ? starRow(st, 14) : icon('lock', 15)}</span>
-      </button>`;
-    }).join('')}</div>
-    <p class="map-note">Pass a level with 7 of 10 right to open the next one. ${icon('star', 12, true)}${icon('star', 12, true)}${icon('star', 12, true)} = all 10 right, and fast.</p>
+    ${CHAPTERS[diff].map(([name], c) => {
+      const from = c * 5, got = lv.slice(from, from + 5).reduce((n, _, k) => n + Store.levelStars(diff, from + k), 0);
+      return `<section class="chap"><h2>${name} <small>${got} / 15 ${icon('star', 12, true)}</small></h2><div class="map-grid">${lv.slice(from, from + 5).map((l, k) => {
+        const i = from + k, st = Store.levelStars(diff, i), open = Store.unlocked(diff, i), jump = Store.canJump(diff, i);
+        const cls = [!open && !jump ? 'locked' : st ? 'done' : '', jump ? 'jump' : '', i === cur && open ? 'cur' : '', l.cp ? 'cp' : '', l.final ? 'final cp' : ''].join(' ');
+        return `<button class="tile ${cls}" ${open || jump ? `data-act="play-level" data-i="${i}"` : 'disabled'}>
+          <span class="tnum">${l.final ? icon('trophy', 15) : l.cp ? icon('flag', 14) : ''}${i + 1}</span>
+          <span class="tname">${l.t}</span>
+          <span class="tstars">${open ? starRow(st, 14) : jump ? 'Jump here' : icon('lock', 15)}</span>
+        </button>`;
+      }).join('')}</div></section>`;
+    }).join('')}
+    <p class="map-note">Pass a level with 7 of 10 right to open the next one. Too easy? Pass a checkpoint ${icon('flag', 12)} to jump ahead. ${icon('star', 12, true)}${icon('star', 12, true)}${icon('star', 12, true)} = all 10 right, and fast.</p>
   </div>`;
   return {
     acts: { 'play-level': el => go('level', { diff, idx: +el.dataset.i }) },
     onKey: e => {
       if (e.key === 'Escape') { go('home'); return true; }
-      if (e.key === 'Enter' && firstOpen >= 0 && Store.unlocked(diff, firstOpen)) { go('level', { diff, idx: firstOpen }); return true; }
+      if (e.key === 'Enter' && cur >= 0 && Store.unlocked(diff, cur)) { go('level', { diff, idx: cur }); return true; }
       return false;
     },
   };
@@ -132,7 +189,7 @@ Screens.map = diff => {
 /* ---------- the play screen shell (used by levels and games) ---------- */
 function makePad(host, o = {}) {
   host.innerHTML = `${o.raw ? '' : `<div class="ans empty" id="ans"><span class="pre"></span><span class="val" data-ph="?"></span><span class="caret"></span><span class="suf"></span></div><div class="ans-note" id="ansNote"></div>`}
-    <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(k => `<button class="key ${k === '.' && o.dot === false ? 'off' : ''}" data-k="${k}" tabindex="-1">${k === 'back' ? icon('back', 21) : k}</button>`).join('')}<button class="key enter" data-k="enter" tabindex="-1">${icon('enter', 20)}</button></div>`;
+    <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(k => `<button class="key ${k === '.' && o.dot === false ? 'off' : ''}" data-k="${k}" ${k === 'back' ? 'aria-label="Delete"' : ''} tabindex="-1">${k === 'back' ? icon('back', 21) : k}</button>`).join('')}<button class="key enter" data-k="enter" aria-label="Enter" tabindex="-1">${icon('enter', 20)}</button></div>`;
   const ans = $('#ans', host), val = ans && $('.val', ans), note = $('#ansNote', host);
   const P = { value: '', locked: false, max: o.max || 8, onInput: null, onEnter: null, onKey: null };
   const render = () => { if (!ans) return; val.textContent = P.value; ans.classList.toggle('empty', P.value === ''); };
@@ -144,7 +201,7 @@ function makePad(host, o = {}) {
   P.placeholder = t => { if (val) val.dataset.ph = t; };
   P.note = html => { if (note) note.innerHTML = html || ''; };
   P.press = k => {
-    if (P.locked) return;
+    if (P.locked) { if (k === 'enter' && P.onWait) P.onWait(); return; }
     if (o.raw) { if (P.onKey) P.onKey(k); return; }
     if (k === 'enter') { if (P.onEnter) P.onEnter(P.value); return; }
     if (k === 'back') { if (P.value === '') return; P.value = P.value.slice(0, -1); }
@@ -165,7 +222,7 @@ function makePad(host, o = {}) {
     P.press(k);
     return true;
   };
-  let lastTouch = 0;
+  let lastTouch = -1e6;
   host.onpointerdown = e => {
     if (e.pointerType === 'mouse') return;
     const b = e.target.closest('.key'); if (!b) return;
@@ -175,10 +232,12 @@ function makePad(host, o = {}) {
   return P;
 }
 
-function makeSession({ title, sub, color, onQuit }) {
+/* again: what "Start again" in the pause menu does (left out where a second try would not be fair) */
+function makeSession({ title, sub, color, onQuit, again }) {
+  CLOCK = 'down';
   UI.root.innerHTML = `<div class="play" style="--acc:${color}">
     <header class="ptop">
-      <button class="ibtn" data-act="quit" title="Quit (Esc)">${icon('x', 20)}</button>
+      <button class="ibtn" data-act="quit" title="${tx('Pause or quit (Esc)', 'Pause or quit')}" aria-label="Pause or quit"><span class="i-x">${icon('x', 20)}</span><span class="i-p">${icon('pause', 18, true)}</span></button>
       <div class="ptitle"><b>${title}</b><span>${sub || ''}</span></div>
       <div class="hud" id="hud"></div>
     </header>
@@ -188,10 +247,36 @@ function makeSession({ title, sub, color, onQuit }) {
   </div>`;
   const timers = new Set(), ivals = new Set(), hs = {};
   const S = {
-    alive: true, stage: $('#stage'), foot: $('#pfoot'), bar: $('#pbar'), acts: {}, keys: null, padObj: null,
-    later(fn, ms) { const id = setTimeout(() => { timers.delete(id); if (S.alive) fn(); }, ms); timers.add(id); return id; },
-    every(fn, ms) { const id = setInterval(() => { if (S.alive) fn(); }, ms); ivals.add(id); return id; },
+    make: f => f(),                                                           // makes a board; without a clock it is made from a seed, so it can come back
+    alive: true, paused: false, clocks: [], away: 0, stage: $('#stage'), foot: $('#pfoot'), bar: $('#pbar'), acts: {}, keys: null, padObj: null,
+    /* stops the running clocks while the player is away (phone locked, another app in front) */
+    freeze(always) {
+      if (S.paused || !S.alive) return;
+      const on = S.clocks.filter(c => c.on());
+      if (!always && !on.length && !timers.size && !$('.play', UI.root).classList.contains('timed')) return;
+      S.paused = true; S.held = on; S.pauseAt = performance.now();
+      on.forEach(c => c.stop());
+      timers.forEach(t => { clearTimeout(t.id); t.left = Math.max(0, t.left - (S.pauseAt - t.at)); });      // what was being shown gets the rest of its time later
+      const el = document.createElement('div');
+      el.className = 'pause'; el.dataset.act = 'resume';
+      el.innerHTML = `<div class="pause-card">${icon('pause', 34, true)}<b>Paused</b><span>${S.saved || 'The clock is stopped.'}</span><button class="btn primary big" data-act="resume">Continue ${kbd('Enter')}</button><div class="pause-more">${again ? `<button class="btn ghost" data-act="p-again">${icon('undo', 16)} Start again</button>` : ''}<button class="btn ghost" data-act="p-quit">${icon('x', 16)} Quit</button></div></div>`;
+      $('.play', UI.root).appendChild(el);
+    },
+    resume() {
+      if (!S.paused) return;
+      S.paused = false; S.away += performance.now() - S.pauseAt;
+      const el = $('.pause', UI.root); if (el) el.remove();
+      (S.held || []).forEach(c => c.start()); S.held = null;
+      timers.forEach(t => t.run());
+    },
+    later(fn, ms) {
+      if (!S.alive) return;
+      const t = { left: ms || 0, at: 0, id: 0, run() { t.at = performance.now(); t.id = setTimeout(() => { timers.delete(t); if (S.alive) fn(); }, t.left); } };
+      timers.add(t); if (!S.paused) t.run();
+    },
+    every(fn, ms) { const id = setInterval(() => { if (S.alive && !S.paused) fn(); }, ms); ivals.add(id); return id; },
     hud(o) {
+      if (!S.alive) return;
       Object.assign(hs, o);
       const out = [];
       if (hs.text) out.push(`<span class="hchip">${hs.text}</span>`);
@@ -199,85 +284,139 @@ function makeSession({ title, sub, color, onQuit }) {
       if (hs.time !== undefined) out.push(`<span class="hchip time ${hs.low ? 'low' : ''}">${icon('clock', 15)} <b>${hs.time}</b></span>`);
       if (hs.score !== undefined) out.push(`<span class="hchip score"><b>${hs.score}</b> ${hs.label || ''}</span>`);
       $('#hud').innerHTML = out.join('');
+      $('.play', UI.root).classList.add('timed');                          // it has begun: the X becomes a pause button
     },
     pad(opts) { S.padObj = makePad(S.foot, opts); return S.padObj; },
     countdown(secs, onEnd) {
-      let end = performance.now() + secs * 1000, done = false, last = -1;
+      let end = performance.now() + secs * 1000, done = false, last = -1, held = null, rests = null;
       S.bar.className = 'pbar timer'; S.bar.innerHTML = '<i></i>';
       const fill = $('i', S.bar);
       const tick = () => {
-        if (done) return;
+        if (done || held !== null || rests !== null) return;
         const left = Math.max(0, (end - performance.now()) / 1000), sec = Math.ceil(left);
         fill.style.width = Math.min(100, left / secs * 100) + '%';
-        if (sec !== last) { last = sec; S.hud({ time: fmtTime(sec), low: sec <= 10 }); if (sec <= 5 && sec > 0) sfx('tick'); }
+        if (sec !== last) { last = sec; S.hud({ time: fmtTime(sec), low: sec <= Math.min(10, secs / 3) }); if (sec <= 5 && sec > 0) sfx('tick'); }
         if (left <= 0) { done = true; onEnd(); }
       };
+      S.clocks.push({ on: () => !done && rests === null, stop() { held = Math.max(0, end - performance.now()); }, start() { if (held !== null) { end = performance.now() + held; held = null; } } });
       S.every(tick, 100); tick();
       return {
-        add(s) { end += s * 1000; fill.classList.add('hit'); S.later(() => fill.classList.remove('hit'), 350); tick(); },
-        left: () => Math.max(0, (end - performance.now()) / 1000),
+        add(s) { end += s * 1000; fill.classList.add('hit'); S.later(() => fill.classList.remove('hit'), 350); S.later(tick, 0); },
+        left: () => Math.max(0, (rests !== null ? rests : held !== null ? held : end - performance.now()) / 1000),
+        rest(on) { if (on && rests === null) rests = Math.max(0, end - performance.now()); else if (!on && rests !== null) { end = performance.now() + rests; rests = null; tick(); } },      // stands still while the player reads
         stop() { done = true; },
+        reset(s) { secs = s; end = performance.now() + s * 1000; last = -1; done = false; held = null; tick(); },
       };
     },
-    dispose() { S.alive = false; timers.forEach(clearTimeout); ivals.forEach(clearInterval); },
+    dispose() { S.alive = false; timers.forEach(t => clearTimeout(t.id)); ivals.forEach(clearInterval); },
     onKey(e) {
-      if (e.key === 'Escape') { onQuit(); return true; }
+      if (e.key === 'Escape') { if (S.paused) onQuit(); else S.leave(); return true; }
+      if (S.paused) { if (e.key === 'Enter' || e.key === ' ') S.resume(); return true; }
       if (S.keys && S.keys(e)) return true;
       if (S.padObj && S.padObj.handleKey(e)) return true;
       return false;
     },
   };
-  S.acts.quit = () => onQuit();
+  /* a running game stops first and asks; a game that has not begun, or has no clock, just closes */
+  S.leave = () => { if (!S.direct) S.freeze($('.play', UI.root).classList.contains('timed')); if (!S.paused) onQuit(); };
+  S.acts.quit = () => S.leave();
+  S.acts['p-quit'] = () => onQuit();
+  S.acts['p-again'] = () => again && again();
+  S.acts.resume = () => S.resume();
   return S;
 }
 
-/* ---------- playing a math level ---------- */
-Screens.level = ({ diff, idx }) => {
-  const D = diffOf(diff), Lv = LEVELS[diff][idx], NQ = QUESTIONS_PER_LEVEL;
-  const par = (Lv.par || D.par) * NQ;
-  const S = makeSession({ title: `${D.name} · <i class="lvw">Level </i>${idx + 1}`, sub: Lv.t, color: D.color, onQuit: () => go('map', diff) });
-  let qs = null, i = 0, correct = 0, elapsed = 0, t0 = 0, running = false, pad = null;
-  const wrong = [];
+/* ---------- asking questions: used by the levels and by every kind of practice ---------- */
+/* onDone gets { correct, time, wrong: [{ q, v }], log: [[topic, right?], ...] } */
+/* o: caption(i) small text under the question; onDone(result); adapt(i, last) makes question i while playing; n how many; brief = no steps after a mistake */
+/* saved = what S.place() gave when the round was left: goes on from there */
+function runQuestions(S, qs, { caption, onDone, adapt, n, brief, saved }) {
+  const N = n || qs.length, wrong = [], log = [];
+  let i = 0, correct = 0, row = 0, elapsed = 0, t0 = 0, running = false, held = false, over = false, from = 0, last = null, next = null;
   const time = () => elapsed + (running ? (performance.now() - t0) / 1000 : 0);
-
+  S.clocks.push({
+    on: () => !over,
+    stop() { held = running; if (running) { elapsed = time(); running = false; } },
+    start() { if (held) { held = false; t0 = performance.now(); running = true; } },
+  });
+  S.bar.className = 'pbar segs'; S.bar.innerHTML = '<i></i>'.repeat(N);
+  const pad = S.pad({ max: 8 });
   const ask = () => {
-    const q = qs[i];
-    S.stage.innerHTML = qHTML(q);
+    if (adapt) qs[i] = adapt(i, last);
+    const q = qs[i], cap = caption && caption(i);
+    next = null; S.foot.classList.remove('waiting');
+    S.stage.innerHTML = qHTML(q) + (cap ? `<div class="qcap hint">${cap}</div>` : '') + `<button class="skip" data-act="skip" tabindex="-1">${brief ? 'I do not know' : 'Show me how'}</button>`;
     pad.clear(); pad.mark(null); pad.note(''); pad.affix(q.pre, q.suf); pad.lock(false);
-    S.hud({ text: `${i + 1} / ${NQ}` });
+    S.hud({ text: `${i + 1} / ${N}` });
     $$('i', S.bar)[i].className = 'cur';
-    t0 = performance.now(); running = true;
+    from = elapsed; t0 = performance.now(); running = true;
   };
-  const finish = () => {
-    const st = correct >= NQ && elapsed <= par ? 3 : correct >= 9 ? 2 : correct >= 7 ? 1 : 0;
-    const r = Store.finishLevel(diff, idx, st, elapsed, correct);
-    go('levelResult', { diff, idx, stars: st, correct, time: elapsed, par, wrong, before: r.before });
-  };
-  const submit = v => {
-    if (v === '' || v === '.') return;
-    const q = qs[i];
-    elapsed += (performance.now() - t0) / 1000; running = false;
-    const ok = sameNum(v, q.a);
+  const go_ = () => { if (!over) ask(); else onDone({ correct, time: elapsed, wrong, log }); };
+  const answer = v => {                                                                  // v = null: skipped
+    const q = qs[i], ok = v !== null && sameNum(v, q.a);
+    elapsed = time(); running = false; last = { ok, secs: elapsed - from };
+    log.push([q.k, ok]);
     pad.lock(true); pad.mark(ok ? 'ok' : 'bad');
     $$('i', S.bar)[i].className = ok ? 'ok' : 'bad';
-    if (ok) { correct++; sfx('ok'); }
-    else { sfx('bad'); pad.shake(); pad.note(`Right answer: <b>${fmtAns(q)}</b>`); wrong.push({ q, v }); }
-    S.later(() => { i++; if (i < NQ) ask(); else finish(); }, ok ? 380 : 1600);
+    const sk = $('.skip', S.stage); if (sk) sk.remove();
+    if (ok) { correct++; sfx('ok', row++); Store.fixed(q.t); if (row >= 3) pad.note(`<span class="inrow">${icon('flame', 14, true)} ${row} in a row</span>`); }
+    else { row = 0; sfx('bad'); if (v !== null) pad.shake(); wrong.push({ q, v }); Store.miss(q); }
+    i++; over = i >= N;
+    if (ok || brief) { if (!ok) pad.note(`Right answer: <b>${fmtAns(q)}</b>`); S.later(go_, ok ? 380 : 1500); return; }
+    /* a mistake: the clock stands still, and the way to the answer comes up. Goes on when the player is ready. */
+    const steps = explain(q);
+    S.stage.innerHTML = `<div class="howto"><div class="ht-q">${q.t}</div><div class="ht-a">Right answer: <b>${fmtAns(q)}</b></div>${steps ? stepsHTML(steps) : ''}<button class="btn primary" data-act="goon">${over ? 'Finish' : 'Next question'} ${kbd('Enter')}</button></div>`;
+    S.foot.classList.add('waiting');
+    S.later(() => { next = () => { next = null; go_(); }; }, 350);                       // so a double tap does not jump over it
   };
+  pad.onEnter = v => { if (v !== '' && v !== '.') answer(v); };
+  pad.onWait = () => { if (next) next(); };
+  S.acts.goon = () => { if (next) next(); };
+  S.acts.skip = () => { if (!pad.locked) answer(null); };
+  if (Store.data.settings.auto) pad.onInput = v => { if (v && sameNum(v, qs[i].a) && !/\.0*$/.test(v)) pad.onEnter(v); };      // right: go on without Enter
+  S.place = () => ({ log, wrong: wrong.map(w => [qs.indexOf(w.q), w.v]), time: Math.round(time() * 10) / 10 });
+  if (saved) {
+    elapsed = saved.time; i = saved.log.length; over = i >= N;
+    saved.log.forEach(([k, ok], j) => { log.push([k, ok]); if (ok) correct++; $$('i', S.bar)[j].className = ok ? 'ok' : 'bad'; });
+    saved.wrong.forEach(([j, v]) => wrong.push({ q: qs[j], v }));
+  }
+  S.hud({ time: fmtTime(Math.floor(elapsed)) });
+  S.every(() => S.hud({ time: fmtTime(Math.floor(time())) }), 250);
+  if (over) S.later(go_, 0); else ask();
+}
+const stepsHTML = steps => `<div class="stp">${steps.map(([l, r, note], k) => `<div class="st-r" style="animation-delay:${k * 140}ms"><i>${k + 1}</i><span>${l} = <b>${r}</b>${note ? `<small>${note}</small>` : ''}</span></div>`).join('')}</div>`;
+const mistakesHTML = wrong => wrong.length ? `<div class="mistakes"><h3>Look at these again</h3>${wrong.map(w => {
+  const st = explain(w.q), row = `<span class="mq">${w.q.t}</span><span class="ma">${fmtAns(w.q)}</span><span class="my">${w.v === null ? 'skipped' : 'you: ' + w.v}</span>`;
+  return st ? `<details class="misd"><summary class="mis">${row}<span class="mhow">How? ${icon('right', 13)}</span></summary>${stepsHTML(st)}</details>` : `<div class="mis">${row}</div>`;
+}).join('')}</div>` : '';
+
+/* ---------- playing a math level ---------- */
+Screens.level = ({ diff, idx, wk }) => {
+  const D = diffOf(diff), Lv = LEVELS[diff][idx], NQ = QUESTIONS_PER_LEVEL;
+  const par = (Lv.par || D.par) * NQ;
+  const S = makeSession({ title: `${D.name} · <i class="lvw">Level </i>${idx + 1}`, sub: Lv.t, color: D.color, onQuit: () => wk ? go('home') : go('map', diff), again: () => go('level', { diff, idx, wk }) });
+  const trick = trickOf(LEVEL_TRICK[Lv.t]);
+  let begun = false;
   const begin = () => {
-    if (qs) return;
-    qs = makeSet(Lv.g, NQ);
-    S.bar.className = 'pbar segs'; S.bar.innerHTML = Array.from({ length: NQ }, () => '<i></i>').join('');
-    pad = S.pad({ max: 8 }); pad.onEnter = submit;
-    S.hud({ time: '0:00' });
-    S.every(() => S.hud({ time: fmtTime(Math.floor(time())) }), 250);
-    ask();
+    if (begun) return;
+    begun = true;
+    const qs = levelSet(diff, idx);
+    runQuestions(S, qs, {
+      caption: i => qs[i].rev ? `<span class="rev">${icon('undo', 13)} From before: ${qs[i].rev}</span>` : '',
+      onDone: ({ correct, time, wrong, log }) => {
+        const st = correct >= NQ && time <= par ? 3 : correct >= 9 ? 2 : correct >= 7 ? 1 : 0;
+        if (wk) Workout.finish(1, day);
+        const r = Store.finishLevel(diff, idx, st, time, correct, log);
+        go('levelResult', { diff, idx, stars: st, correct, time, par, wrong, before: r.before, wk });
+      },
+    });
   };
   const best = Store.levelStars(diff, idx);
   S.stage.innerHTML = `<div class="intro">
-    <div class="intro-badge">${Lv.final ? icon('trophy', 15) : Lv.cp ? icon('flag', 14) : ''} ${D.name} · Level ${idx + 1} of 25</div>
+    <div class="intro-badge">${wk ? `${icon('dumbbell', 15)} Workout · part 2 of 3` : `${Lv.final ? icon('trophy', 15) : Lv.cp ? icon('flag', 14) : ''} ${D.name} · ${Lv.ch}`}</div>
     <h2>${Lv.t}</h2>
-    <div class="intro-eg">10 questions like <b>${Lv.g().t}</b></div>
+    <div class="intro-eg">${Lv.cp ? `10 questions from <b>${Lv.ch}</b>` : Lv.final ? 'A bit of everything. Good luck!' : `10 questions like <b>${Lv.g().t}</b>`}</div>
+    ${trick ? `<button class="tiplink" data-act="tip">${icon('bulb', 15)} There is a trick for this: <b>${trick.name}</b></button>` : ''}
     <div class="rules">
       <div><span class="stars">${starRow(1, 16)}</span><span>7 right</span></div>
       <div><span class="stars">${starRow(2, 16)}</span><span>9 right</span></div>
@@ -287,9 +426,10 @@ Screens.level = ({ diff, idx }) => {
     <div class="intro-best">${best ? `Your best here: <span class="stars">${starRow(best, 14)}</span>` : tx('Type the answer, then press Enter.', 'Type the answer, then tap ↵')}</div>
   </div>`;
   S.acts.start = begin;
+  S.acts.tip = () => go('trick', { id: trick.id, back: () => go('level', { diff, idx, wk }) });
   return {
-    acts: S.acts, dispose: S.dispose,
-    onKey: e => { if (!qs && e.key === 'Enter') { begin(); return true; } return S.onKey(e); },
+    acts: S.acts, dispose: S.dispose, freeze: S.freeze,
+    onKey: e => { if (!begun && e.key === 'Enter') { begin(); return true; } return S.onKey(e); },
   };
 };
 
@@ -307,28 +447,33 @@ Screens.levelResult = r => {
   else if (r.idx < 24) { primary = 'Next level'; pAct = 'next'; }
   else if (nextD) { primary = `Go to ${nextD.name}`; pAct = 'nextdiff'; }
   else { primary = 'All levels'; pAct = 'levels'; }
+  if (r.wk) { primary = Flow.label(); pAct = 'flow'; }
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${D.color}">
     <div class="res-card ${passed ? 'pass' : 'fail'}">
-      <div class="res-sub">${D.name} · Level ${r.idx + 1} · ${Lv.t}</div>
+      <div class="res-sub">${r.wk ? 'Workout · part 2 of 3 · ' : ''}${D.name} · Level ${r.idx + 1} · ${Lv.t}</div>
       <div class="bigstars">${[1, 2, 3].map(n => `<span class="${n <= r.stars ? 'on' : ''}" style="animation-delay:${150 + n * 190}ms">${icon('star', 62, true)}</span>`).join('')}</div>
       <h1>${title}</h1>
+      ${r.before > 0 && r.stars > r.before ? `<div class="newbest">${icon('trophy', 15)} More stars than last time</div>` : ''}
       <div class="res-stats">
         <div><b>${r.correct}<small>/10</small></b><span>right</span></div>
         <div><b>${fmtTime(r.time)}</b><span>your time</span></div>
         <div><b>${fmtTime(r.par)}</b><span>3-star time</span></div>
       </div>
       <p class="res-tip">${tip}</p>
-      ${r.wrong.length ? `<div class="mistakes"><h3>Look at these again</h3>${r.wrong.map(w => `<div class="mis"><span class="mq">${w.q.t}</span><span class="ma">${fmtAns(w.q)}</span><span class="my">you: ${w.v}</span></div>`).join('')}</div>` : ''}
+      ${mistakesHTML(r.wrong)}
       <div class="res-btns">
         <button class="btn primary big" data-act="${pAct}">${primary} ${kbd('Enter')}</button>
-        ${passed ? `<button class="btn ghost" data-act="retry">${icon('undo', 16)} Play again</button>` : ''}
-        ${pAct !== 'levels' ? `<button class="btn ghost" data-act="levels">All levels</button>` : ''}
+        ${passed || r.wk ? `<button class="btn ghost" data-act="retry">${icon('undo', 16)} ${passed ? 'Play again' : 'Try again'}</button>` : ''}
+        ${pAct !== 'levels' && !r.wk ? `<button class="btn ghost" data-act="levels">All levels</button>` : ''}
       </div>
     </div>
   </div>`;
   setTimeout(() => sfx(passed ? 'win' : 'lose'), 250);
+  if (r.stars === 3 && r.before < 3) celebrate();
+  badgeToasts();
   const acts = {
-    retry: () => go('level', { diff: r.diff, idx: r.idx }),
+    flow: () => Flow.go(),
+    retry: () => go('level', { diff: r.diff, idx: r.idx, wk: r.wk }),
     next: () => go('level', { diff: r.diff, idx: r.idx + 1 }),
     nextdiff: () => go('map', nextD.id),
     levels: () => go('map', r.diff),
@@ -337,39 +482,50 @@ Screens.levelResult = r => {
     acts,
     onKey: e => {
       if (e.key === 'Enter') { acts[pAct](); return true; }
-      if (e.key === 'Escape') { acts.levels(); return true; }
+      if (e.key === 'Escape') { if (r.wk) go('home'); else acts.levels(); return true; }
       return false;
     },
   };
 };
 
 /* ---------- mind games ---------- */
-Screens.game = id => {
+const NEED = { right: 'Right answers you need for the stars', solved: 'Boards to solve for the stars', cleared: 'Boards to clear for the stars', points: 'Points you need for the stars', rounds: 'Rounds you need for the stars',
+  digits: 'Digits to remember for the stars', squares: 'Squares to remember for the stars', '%': 'Percent you need for the stars', 'a minute': 'Numbers a minute for the stars', steps: 'Steps to climb for the stars' };
+Screens.game = arg => {
+  const id = typeof arg === 'string' ? arg : arg.id, wk = typeof arg === 'object' && !!arg.wk;
   const G = GAMES.find(g => g.id === id), st = Store.game(id);
   let d = clamp(st.d || 0, 0, 3);
+  const calm = () => !wk && !!Store.data.settings.calm && BOARDS.has(id);
   const draw = () => {
-    const best = st.best[d] || 0;
+    const best = st.best[d] || 0, kept = !wk && Store.data.open[openKey(id, d, calm())];
     UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
       <div class="gintro">
-        <button class="btn ghost sm gback" data-act="nav-home">${icon('left', 16)} Home</button>
+        <button class="btn ghost sm gback" data-act="${wk ? 'nav-home' : 'nav-games'}">${icon('left', 16)} ${wk ? 'Home' : 'Games'}</button>
+        <button class="gfav ${isFav(id) ? 'on' : ''}" data-act="fav" aria-pressed="${isFav(id)}" aria-label="Favorite" title="${isFav(id) ? 'A favorite. It stands first in your games.' : 'Make it a favorite'}">${icon('heart', 19, isFav(id))}</button>
+        ${wk ? `<div class="intro-badge">${icon('dumbbell', 15)} Workout · part 3 of 3</div>` : ''}
         <div class="gicon big">${icon(G.icon, 40)}</div>
         <h1>${G.name}</h1>
         <p class="gblurb">${G.blurb}</p>
+        ${demoHTML(id)}
         <ul class="how">${G.how.map(h => `<li>${h}</li>`).join('')}</ul>
         <div class="seg">${DIFFS.map((x, i) => `<button class="${i === d ? 'on' : ''}" data-act="set-d" data-d="${i}" style="--acc:${x.color}">${x.name}</button>`).join('')}</div>
-        <div class="seg-note">${G.modes[d]}</div>
-        <button class="btn primary big" data-act="start">${icon('play', 16, true)} Play ${kbd('Enter')}</button>
-        <div class="best-line">${best ? `Your best on ${DIFFS[d].name}: <b>${best} ${G.unit}</b>` : `No score on ${DIFFS[d].name} yet`}</div>
+        <div class="seg-note">${calm() ? G.modes[d].replace(/ · [\d½]+ (minutes|seconds)$/, '') + ' · no clock' : G.modes[d]}</div>
+        ${!wk && BOARDS.has(id) ? `<button class="calm ${calm() ? 'on' : ''}" data-act="calm" role="switch" aria-checked="${calm()}">${icon('clock', 15)} ${calm() ? 'No clock. Take your time.' : 'Play without a clock'}<span class="switch ${calm() ? 'on' : ''}"><i></i></span></button>` : ''}
+        <button class="btn primary big" data-act="start">${icon('play', 16, true)} ${kept ? 'Go on' : 'Play'} ${kbd('Enter')}</button>
+        ${kept ? `<div class="kept"><span>${calm() ? 'Your board is saved.' : `Your game is saved at <b>${kept.score.toLocaleString('en-US')}</b> ${G.unit}.`}</span><button class="btn ghost sm" data-act="anew">New ${calm() ? 'board' : 'game'}</button></div>` : ''}
+        ${calm() ? '' : spark(id, d)}
+        ${calm() ? '<div class="best-line">Boards without a clock have no score.</div>' : `<div class="goals">${GOALS[id][d].map((v, i) => `<span class="${best >= v ? 'got' : ''}"><span class="stars">${starRow(i + 1, 13)}</span>${v.toLocaleString('en-US')}</span>`).join('')}</div>
+        <div class="best-line">${best ? `Your best on ${DIFFS[d].name}: <b>${best.toLocaleString('en-US')} ${G.unit}</b>` : NEED[G.unit] || `This is what the stars take (${G.unit})`}</div>`}
       </div>
     </div>`;
   };
   draw();
-  const start = () => { st.d = d; Store.save(); go('gamePlay', { id, d }); };
+  const start = () => { st.d = d; Store.save(true); go('gamePlay', { id, d, wk }); };
   return {
-    acts: { 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, start },
+    acts: { fav: () => { flipFav(id); sfx(isFav(id) ? 'ok' : 'key'); draw(); }, 'set-d': el => { d = +el.dataset.d; sfx('key'); draw(); }, calm: () => { Store.data.settings.calm = !Store.data.settings.calm; Store.save(); sfx('key'); draw(); }, start, anew: () => { delete Store.data.open[openKey(id, d, calm())]; start(); } },
     onKey: e => {
       if (e.key === 'Enter') { start(); return true; }
-      if (e.key === 'Escape') { go('home'); return true; }
+      if (e.key === 'Escape') { go(wk ? 'home' : 'games'); return true; }
       if (e.key === 'ArrowRight' && d < 3) { d++; draw(); return true; }
       if (e.key === 'ArrowLeft' && d > 0) { d--; draw(); return true; }
       return false;
@@ -377,45 +533,107 @@ Screens.game = id => {
   };
 };
 
-Screens.gamePlay = ({ id, d }) => {
-  const G = GAMES.find(g => g.id === id), t0 = performance.now();
-  const S = makeSession({ title: G.name, sub: DIFFS[d].name, color: G.color, onQuit: () => go('game', id) });
+/* the place of a saved game or board */
+const openKey = (id, d, calm) => (calm ? 'free:' : '') + id + ':' + d;
+/* games that can be played without a clock: boards that you solve one after another */
+const BOARDS = new Set('sudoku lights cages path pixels pour crowns suns mines out connect pyramid target cross'.split(' '));
+/* the countdown of a game becomes a clock that counts up (kind 'up') or no clock at all (kind 'none') */
+function freeClock(S, kind, onSolved, from = 0) {
+  CLOCK = kind;
+  let t0 = performance.now(), extra = from, held = null, end = null;
+  const secs = () => extra + ((end !== null ? end : held !== null ? held : performance.now()) - t0) / 1000, hud = S.hud;
+  const show = () => hud(kind === 'up' ? { time: fmtTime(Math.floor(secs())), score: undefined } : { time: undefined });
+  S.clocks.push({ on: () => end === null, stop() { held = performance.now(); }, start() { if (held !== null) { t0 += performance.now() - held; held = null; } } });
+  S.countdown = () => ({ add(s) { if (s < 0) extra -= s; show(); }, left: () => 3600, stop() {}, reset() {}, rest() {} });
+  S.hud = o => {
+    if (o.score !== undefined) { const more = o.score > S.solved; S.solved = o.score; if (more && kind === 'none') onSolved(); }
+    if (kind === 'none') { hud({ ...o, time: undefined }); return; }
+    if (o.score > 0 && end === null) { end = performance.now(); show(); onSolved(secs()); }
+  };
+  S.bar.style.visibility = 'hidden'; S.solved = 0; S.secs = secs; S.from = s => { extra += s; show(); };
+  if (kind === 'up') S.every(show, 250);
+  show();
+}
+
+Screens.gamePlay = ({ id, d, wk }) => {
+  const G = GAMES.find(g => g.id === id), t0 = performance.now(), day = dayKey();
+  const calm = !wk && Store.data.settings.calm && BOARDS.has(id), key = openKey(id, d, calm); let over = false, last = '';
+  const S = makeSession({ title: G.name, sub: DIFFS[d].name + (calm ? ' · no clock' : ''), color: G.color, again: () => { over = true; if (!wk) delete Store.data.open[key]; go('gamePlay', { id, d, wk }); }, onQuit: () => {
+    if (calm && S.solved) {
+      const n = S.solved;
+      toast(`<span class="bic">${icon(G.icon, 20)}</span><span><small>${G.name}</small><b>${n} board${n === 1 ? '' : 's'} solved</b></span>`, G.color);
+    }
+    if (wk) go('home'); else go('game', id);
+  } });
   S.d = d;
+  let had = !wk && Store.data.open[key], seed = '', sig = 0, start = '', was = 0;
+  const state = () => JSON.stringify(S.keep.get());
+  if (calm) {
+    let told = 0;
+    freeClock(S, 'none', () => { const s = S.secs(); Store.round(1, 1, s - told); told = s; Store.save(); });      // no score, but every solved board counts for today
+    S.direct = S.free = true; $('.play', UI.root).classList.add('free');
+    S.make = f => {
+      const first = !sig, back = first && had; seed = back ? had.seed : Math.random().toString(36).slice(2, 10); was = S.solved;
+      const p = withSeed('free ' + seed, f); sig = strHash(JSON.stringify(p)) || 1;
+      if (S.keep && !first) S.later(() => { start = state(); }, 0);           // later boards; the first one is noted below
+      return p;
+    };
+  }
   S.end = res => {
     if (!S.alive) return;
-    const r = Store.finishGame(id, d, res.score, res.answered, res.correct, (performance.now() - t0) / 1000);
-    go('gameResult', { id, d, score: res.score, stats: res.stats || [], before: r.before, isBest: r.isBest });
+    over = true;
+    if (wk) Workout.finish(2, day); else delete Store.data.open[key];
+    const r = Store.finishGame(id, d, res.score, res.answered, res.correct, (performance.now() - t0 - S.away) / 1000);
+    go('gameResult', { id, d, score: res.score, stats: res.stats || [], before: r.before, isBest: r.isBest, wk });
   };
   G.start(S);
-  return { acts: S.acts, dispose: S.dispose, onKey: S.onKey };
+  /* a long game stays saved when you leave it */
+  const long = !wk && S.keep && (S.keep.long || calm), keep = () => {
+    if (!long || over) return;
+    const s = S.keep.get(), t = calm && (S.solved > was || state() === start) ? 'null' : JSON.stringify(s); if (t + seed === last) return; last = t + seed;
+    if (t === 'null') { if (!Store.data.open[key]) return; delete Store.data.open[key]; } else Store.data.open[key] = { score: s.score, seed, sig, s: JSON.parse(t) };
+    Store.save(true);
+  };
+  if (long && calm) start = state();
+  if (long && had && (!calm || had.sig === sig)) S.keep.set(JSON.parse(JSON.stringify(had.s)));
+  if (long) { S.every(keep, 5000); S.saved = 'Your game stays saved when you quit.'; }
+  return { acts: S.acts, dispose: () => { keep(); S.dispose(); }, onKey: S.onKey, freeze: a => { keep(); S.freeze(a); } };
 };
 
 Screens.gameResult = r => {
-  const G = GAMES.find(g => g.id === r.id);
+  const G = GAMES.find(g => g.id === r.id), stars = scoreStars(r.id, r.d, r.score), had = scoreStars(r.id, r.d, r.before), goal = GOALS[r.id][r.d][stars], up = stars === 3 && r.d < 3;
+  const want = goal && `Get <b>${goal.toLocaleString('en-US')}</b> for ${stars ? `${stars + 1} stars` : 'the first star'}.`;
+  const tip = goal ? (r.score > 0 && goal - r.score <= Math.max(1, goal * 0.15) ? 'So close! ' : '') + want : up ? `Three stars. You are ready for ${DIFFS[r.d + 1].name}.` : 'Three stars on Extra Hard. Wow.';
+  const more = r.stats.filter(s => !(String(s[1]) === String(r.score) && /^(Solved|Right|Rounds|Per minute|Pyramids solved)$/.test(s[0])));      // not the same number twice
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${G.color}">
     <div class="res-card pass">
-      <div class="res-sub">${G.name} · ${DIFFS[r.d].name}</div>
-      <div class="gicon big">${icon(G.icon, 40)}</div>
+      <div class="res-sub">${r.wk ? 'Workout · part 3 of 3 · ' : ''}${G.name} · ${DIFFS[r.d].name}</div>
+      <div class="bigstars mid">${[1, 2, 3].map(n => `<span class="${n <= stars ? 'on' : ''}" style="animation-delay:${150 + n * 190}ms">${icon('star', 46, true)}</span>`).join('')}</div>
       ${r.isBest ? `<div class="newbest">${icon('trophy', 15)} New best!</div>` : ''}
-      <div class="res-score"><b>${r.score}</b><span>${G.unit}</span></div>
+      <div class="res-score"><b>${r.score.toLocaleString('en-US')}</b><span>${G.unit}</span></div>
       <div class="res-stats">
-        ${r.stats.map(s => `<div><b>${s[1]}</b><span>${s[0]}</span></div>`).join('')}
-        <div><b>${Math.max(r.before, r.score)}</b><span>best</span></div>
+        ${more.map(s => `<div><b>${s[1]}</b><span>${s[0]}</span></div>`).join('')}
+        <div><b>${Math.max(r.before, r.score).toLocaleString('en-US')}</b><span>Your best</span></div>
       </div>
+      ${spark(r.id, r.d)}
+      <p class="res-tip">${tip}</p>
       <div class="res-btns">
-        <button class="btn primary big" data-act="again">Play again ${kbd('Enter')}</button>
-        <button class="btn ghost" data-act="pick">Change difficulty</button>
-        <button class="btn ghost" data-act="nav-home">Home</button>
+        ${r.wk ? `<button class="btn primary big" data-act="flow">${Flow.label()} ${kbd('Enter')}</button>
+        <button class="btn ghost" data-act="again">${icon('undo', 16)} Play again</button>` : `<button class="btn primary big" data-act="${up ? 'up' : 'again'}">${up ? `Try ${DIFFS[r.d + 1].name}` : 'Play again'} ${kbd('Enter')}</button>
+        <button class="btn ghost" data-act="${up ? 'again' : 'pick'}">${up ? 'Play again' : 'Change difficulty'}</button>`}
+        <button class="btn ghost" data-act="${r.wk ? 'nav-home' : 'nav-games'}">${r.wk ? 'Home' : 'All games'}</button>
       </div>
     </div>
   </div>`;
   setTimeout(() => sfx(r.isBest ? 'win' : 'star'), 200);
-  const acts = { again: () => go('gamePlay', { id: r.id, d: r.d }), pick: () => go('game', r.id) };
+  if (stars > had || (r.isBest && r.before > 0)) celebrate();
+  badgeToasts();
+  const acts = { again: () => go('gamePlay', { id: r.id, d: r.d, wk: r.wk }), pick: () => go('game', r.id), up: () => { Store.game(r.id).d = r.d + 1; go('game', r.id); }, flow: () => Flow.go() };
   return {
     acts,
     onKey: e => {
-      if (e.key === 'Enter') { acts.again(); return true; }
-      if (e.key === 'Escape') { go('home'); return true; }
+      if (e.key === 'Enter') { if (r.wk) acts.flow(); else if (up) acts.up(); else acts.again(); return true; }
+      if (e.key === 'Escape') { go(r.wk ? 'home' : 'games'); return true; }
       return false;
     },
   };
@@ -433,6 +651,9 @@ Screens.stats = () => {
     d.setDate(d.getDate() + 1);
   }
   const tile = (ic, v, l, c) => `<div class="stile" style="--acc:${c}"><div class="sic">${icon(ic, 20, ic === 'star')}</div><b>${v}</b><span>${l}</span></div>`;
+  const untried = GAMES.filter(g => !Store.game(g.id).plays).length;
+  const wsum = from => { let n = 0; const x = new Date(); x.setDate(x.getDate() - from); for (let i = 0; i < 7; i++) { n += s.days[dayKey(x)] || 0; x.setDate(x.getDate() - 1); } return n; }, w0 = wsum(0), w1 = wsum(7);
+  const badges = Badges.all(), got = badges.filter(x => x.got).length, wk = Workout.count();
   UI.root.innerHTML = `<div class="page">${topbar('stats')}
     <h2 class="sec first">Your numbers</h2>
     <div class="tiles">
@@ -448,6 +669,7 @@ Screens.stats = () => {
         <h3>Last 5 weeks</h3>
         <div class="act-grid">${cells.join('')}</div>
         <div class="act-key"><span>less</span><i class="a0"></i><i class="a1"></i><i class="a2"></i><i class="a3"></i><span>more</span></div>
+        <p class="wk-l"><b>${w0}</b> round${w0 === 1 ? '' : 's'} in the last 7 days${w1 ? `, <b>${w1}</b> in the 7 before` : ''}</p>
       </div>
       <div class="panel">
         <h3>Math levels</h3>
@@ -457,12 +679,28 @@ Screens.stats = () => {
       </div>
     </div>
     <div class="panel">
-      <h3>Mind games · your best scores</h3>
-      <div class="gtable">
+      <h3>Math score <small>from the math check, 1 to 100</small></h3>
+      ${scoreChart()}
+      <button class="btn ghost sm try" data-act="open-check">${Check.last() === null ? 'Do the math check' : 'Check again'} ${icon('right', 15)}</button>
+    </div>
+    <div class="panel">
+      <h3>Mind games <small>${icon('star', 13, true)} ${allGameStars()} of ${GAMES.length * 12}</small></h3>
+      <div class="shelf">${CATS.map(c => { const l = GAMES.filter(g => g.cat === c.id), n = allGameStars(l), of = l.length * 12; return `<div style="--acc:${c.color}"><span>${c.name}</span><div class="dbar"><i style="width:${n / of * 100}%"></i></div><b>${n}<small> / ${of}</small></b></div>`; }).join('')}</div>
+      <div class="gtable ${GAMES.some(g => Store.game(g.id).plays) ? '' : 'gone'}">
         <div class="gt-row head"><span></span>${DIFFS.map(x => `<span style="color:${x.color}"><i class="w">${x.name}</i><i class="n">${{ medium: 'Med', extra: 'Extra' }[x.id] || x.name}</i></span>`).join('')}<span>Plays</span></div>
-        ${GAMES.map(g => { const st = Store.game(g.id); return `<button class="gt-row" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}">
-          <span class="gt-name"><i class="gicon mini">${icon(g.icon, 15)}</i>${g.name}</span>${[0, 1, 2, 3].map(i => `<span>${st.best[i] || '<em>-</em>'}</span>`).join('')}<span>${st.plays}</span></button>`; }).join('')}
+        ${GAMES.filter(g => Store.game(g.id).plays).map(g => { const st = Store.game(g.id); return `<button class="gt-row" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}">
+          <span class="gt-name"><i class="gicon mini">${icon(g.icon, 15)}</i>${g.name}</span>${[0, 1, 2, 3].map(i => `<span>${st.best[i] >= 10000 ? (st.best[i] / 1000).toFixed(st.best[i] < 100000 ? 1 : 0).replace('.0', '') + 'k' : st.best[i] ? st.best[i].toLocaleString('en-US') : '<em>-</em>'}</span>`).join('')}<span>${st.plays}</span></button>`; }).join('')}
       </div>
+      ${untried ? `<button class="btn ghost sm try" data-act="nav-games">${untried} game${untried === 1 ? '' : 's'} you have not tried yet ${icon('right', 15)}</button>` : ''}
+    </div>
+    <div class="panel">
+      <h3>Your topics <small>${tx('click', 'tap')} one to practice it</small></h3>
+      <div class="trows">${TOPICS.map(x => { const st = s.topics[x.id], a = st ? st.a : 0, pc = a ? Math.round(st.c / a * 100) : 0; return `<button class="trow" data-act="practice-topic" data-id="${x.id}" style="--acc:${x.color}">
+        <span class="tsym sm">${x.sym}</span><span class="trname">${x.name}</span><span class="dbar"><i style="width:${pc}%"></i></span><span class="trp">${a ? pc + '%' : '<em>-</em>'}</span><span class="trn">${a ? a + ' done' : 'new'}</span></button>`; }).join('')}</div>
+    </div>
+    <div class="panel">
+      <h3>Badges <small>${got} of ${badges.length} · ${wk} workout${wk === 1 ? '' : 's'} done</small></h3>
+      <div class="badges">${badges.map(x => `<div class="badge ${x.got ? 'got' : ''}" style="--acc:${x.color}"><span class="bic">${icon(x.icon, 20, x.icon === 'star')}</span><b>${x.name}</b><small>${x.desc}${x.got || x.n === 1 ? '' : ` · ${x.have}/${x.n}`}</small></div>`).join('')}</div>
     </div>
     <footer class="foot">Rank: <b>${Store.rank().name}</b></footer>
   </div>`;
@@ -475,22 +713,24 @@ function closeModal(silent) {
   UI.modal.el.remove(); UI.modal = null;
   if (!silent && ['home', 'stats', 'map'].includes(UI.cur.name)) go(UI.cur.name, UI.cur.arg);
 }
-function openSettings() {
+function openSettings(start) {
   if (UI.modal) return;
   const el = document.createElement('div');
   el.className = 'modal-bg';
-  let armed = false, view = 'main', typed = '';
+  let armed = false, view = start === 'sync' ? 'sync' : 'main', typed = '';
   const draw = () => {
     const s = Store.data.settings, c = Store.data.sync, on = Sync.on();
     el.classList.toggle('typing', view === 'join');
     if (view === 'main') {
       el.innerHTML = `<div class="modal">
       <h2>Settings</h2>
-      <div class="row"><span>${icon('sound', 18)} Sounds</span><button class="switch ${s.sound ? 'on' : ''}" data-act="toggle" data-k="sound"><i></i></button></div>
-      <div class="row"><span>${icon('unlock', 18)} Open all levels<small>Play any level without passing the one before</small></span><button class="switch ${s.unlockAll ? 'on' : ''}" data-act="toggle" data-k="unlockAll"><i></i></button></div>
+      <div class="row"><span>${icon('sound', 18)} Sounds</span><button class="switch ${s.sound ? 'on' : ''}" data-act="toggle" data-k="sound" role="switch" aria-checked="${!!s.sound}" aria-label="Sounds"><i></i></button></div>
+      <div class="row"><span>${icon('bolt', 18)} Quick answers<small>A right answer goes on by itself, no ${tx('Enter', '↵')} needed</small></span><button class="switch ${s.auto ? 'on' : ''}" data-act="toggle" data-k="auto" role="switch" aria-checked="${!!s.auto}" aria-label="Quick answers"><i></i></button></div>
+      <div class="row"><span>${icon('unlock', 18)} Open all levels<small>Play any level without passing the one before</small></span><button class="switch ${s.unlockAll ? 'on' : ''}" data-act="toggle" data-k="unlockAll" role="switch" aria-checked="${!!s.unlockAll}" aria-label="Open all levels"><i></i></button></div>
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}.<br>Version 2.0</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -562,9 +802,18 @@ function openSettings() {
 const Global = {
   'nav-home': () => go('home'),
   'nav-stats': () => go('stats'),
+  'nav-games': () => go('games'),
+  'open-daily': () => go('daily'),
+  'open-check': () => go('check'),
+  'open-puzzle': () => go('puzzle'),
   settings: () => openSettings(),
   'open-diff': el => go('map', el.dataset.id),
   'open-game': el => go('game', el.dataset.id),
+  'open-practice': () => go('practice'),
+  'practice-topic': el => go('practice', { topic: el.dataset.id }),
+  'open-tricks': () => go('tricks'),
+  'open-trick': el => go('trick', { id: el.dataset.id }),
+  'open-fix': () => Train.fix(),
 };
 
 document.addEventListener('click', e => {
@@ -612,9 +861,17 @@ window.addEventListener('DOMContentLoaded', () => {
   if (window.__TEST__) document.documentElement.classList.add('test');     // quiet test mode: no motion, no sound
   UI.root = $('#app');
   Store.load();
+  Badges.settle();                                                                 // badges from earlier days do not pop up again
+  const away = () => { if (!window.__TEST__ && UI.cur && UI.cur.freeze) UI.cur.freeze(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
+  window.addEventListener('blur', away);
+  if (TOUCH && window.matchMedia) window.matchMedia('(orientation: landscape) and (max-height: 500px)').addEventListener('change', e => { if (e.matches) away(); });      // "turn your phone upright" covers the game
+  let day = dayKey();
+  const newDay = () => { if (document.hidden || UI.modal || dayKey() === day) return; day = dayKey(); Sync.refresh(); };      // the app stayed open over night
+  document.addEventListener('visibilitychange', newDay); window.addEventListener('focus', newDay); setInterval(newDay, 60000);
   new MutationObserver(fitAll).observe(UI.root, { childList: true, subtree: true, characterData: true });
   window.addEventListener('resize', fitAll);
-  go('home');
+  go(!Store.data.totals.rounds && !Store.data.sync && !Store.data.settings.met ? 'welcome' : 'home');
   Sync.kick(600);                                                                  // get what the other devices did
   // as a Home Screen app on a phone: keep a copy of the files so it also opens with no internet
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -18,8 +18,15 @@ const Store = {
       days: {},                                                   // rounds finished per day
       bestStreak: 0,
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
-      settings: { sound: true, unlockAll: false },
+      settings: { sound: true, unlockAll: false, auto: false, calm: false },
       last: { diff: 'easy' },
+      open: {},                                                   // daily puzzles that are not finished yet: { day: { sig, secs, s } }, only on this device
+      marks: {},                                                  // biggest number wins: tricks learned, workout parts done
+      topics: {},                                                 // { topic: { a: answered, c: correct } }
+      mistakes: [],                                               // questions to try again (this device only)
+      seen: [],                                                   // badges already shown (this device only)
+      recent: [],                                                 // games played last, newest first (this device only)
+      hist: {},                                                   // { 'game:difficulty': the last 12 scores } (this device only)
       epoch: 0,                                                   // goes up at every reset, so a reset reaches the other devices
       sync: null,                                                 // { on, code, id, others, at } once sync was switched on
     };
@@ -37,13 +44,20 @@ const Store = {
         b[k] = (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k])) ? Object.assign(b[k], d[k]) : d[k];
       }
     }
+    for (const k of ['mistakes', 'seen', 'recent']) if (!Array.isArray(b[k])) b[k] = [];
+    for (const k of ['marks', 'topics', 'hist']) if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = {};
+    const old = new Date(); old.setDate(old.getDate() - 7);
+    for (const k of Object.keys(b.open)) if (k < dayKey(old) || !b.open[k] || !b.open[k].s) delete b.open[k];
+    const today = 'w:' + dayKey() + ':';
+    for (const k of Object.keys(b.marks)) if (k.startsWith('w:') && !k.startsWith(today)) delete b.marks[k];     // old workout parts
     this.data = b;
   },
-  save() {
+  /* local = only things that stay on this device changed, so the other devices need not hear of it */
+  save(local) {
     const s = JSON.stringify(this.data);
     if (!window.__NATIVE__) { try { localStorage.setItem(this.key, s); } catch (e) { /* ignore */ } }
     try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.save) window.webkit.messageHandlers.save.postMessage(s); } catch (e) { /* ignore */ }
-    if (typeof Sync !== 'undefined' && !Sync.applying) Sync.kick();      // tell the other devices soon
+    if (!local && typeof Sync !== 'undefined' && !Sync.applying) Sync.kick();      // tell the other devices soon
   },
   reset() {
     const old = this.data || {};
@@ -59,20 +73,34 @@ const Store = {
   passedOf(diff) { return (this.data.levels[diff] || []).filter(s => s > 0).length; },
   stars() { return DIFFS.reduce((a, d) => a + this.starsOf(d.id), 0); },
   levelStars(diff, i) { return (this.data.levels[diff] || [])[i] || 0; },
-  unlocked(diff, i) { return i === 0 || this.data.settings.unlockAll || this.levelStars(diff, i - 1) > 0; },
+  /* the last checkpoint that was passed; everything up to there is open, even when it was jumped over */
+  passedGate(diff) {
+    let g = -1; for (let i = 4; i < 25; i += 5) if (this.levelStars(diff, i) > 0) g = i;
+    const pos = this.markOf('lv:pos') - 1, d = DIFFS.findIndex(x => x.id === diff), done = Math.floor(clamp(pos - d * 20, 0, 20) / 4);   // from the math check: whole chapters below your place
+    return Math.max(g, done * 5 - 1);
+  },
+  unlocked(diff, i) { return i === 0 || this.data.settings.unlockAll || this.levelStars(diff, i - 1) > 0 || i <= this.passedGate(diff) + 1; },
+  /* a closed checkpoint can always be tried: pass it and the chapter before it is open */
+  canJump(diff, i) { return !this.unlocked(diff, i) && i % 5 === 4 && i <= this.passedGate(diff) + 5; },
   /* the next level to play: first unfinished one in the difficulty played last */
   nextLevel() {
     const order = [this.data.last.diff, ...DIFFS.map(d => d.id).filter(id => id !== this.data.last.diff)];
     for (const diff of order) {
-      for (let i = 0; i < 25; i++) if (this.levelStars(diff, i) === 0) return { diff, idx: i };
+      for (let i = this.passedGate(diff) + 1; i < 25; i++) if (this.levelStars(diff, i) === 0) return { diff, idx: i };
     }
+    for (const diff of order) for (let i = 0; i < 25; i++) if (this.levelStars(diff, i) === 0) return { diff, idx: i };      // the ones that were jumped over
     return { diff: this.data.last.diff, idx: 24 };
   },
+  /* days in a row. One missed day is forgiven when the 6 days played before it (or after it) are full: a rest day a week */
   streak() {
-    let n = 0; const d = new Date();
-    if (!this.data.days[dayKey(d)]) d.setDate(d.getDate() - 1);
-    while (this.data.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
-    return n;
+    let n = 0, since = 6; const d = new Date(), on = x => !!this.data.days[dayKey(x)], back = () => d.setDate(d.getDate() - 1);
+    if (!on(d)) back();                                                   // today is still open
+    for (;;) {
+      if (on(d)) { n++; since++; back(); continue; }
+      const e = new Date(d); e.setDate(e.getDate() - 1);
+      if (since < 6 || !on(e)) return n;                                  // two days missed, or the last rest day was less than a week ago
+      since = 0; back();
+    }
   },
   today() { return this.data.days[dayKey()] || 0; },
   round(answered, correct, seconds) {
@@ -81,7 +109,32 @@ const Store = {
     this.data.days[dayKey()] = (this.data.days[dayKey()] || 0) + 1;
     this.data.bestStreak = Math.max(this.data.bestStreak, this.streak());
   },
-  finishLevel(diff, idx, stars, seconds, correct) {
+  /* marks: a number that only ever goes up (and is the same on all devices) */
+  mark(k, v = 1) { if ((this.data.marks[k] || 0) >= v) return false; this.data.marks[k] = v; return true; },
+  markOf(k) { return this.data.marks[k] || 0; },
+  /* log = [[topic, right?], ...] of one finished round */
+  tally(log) {
+    for (const [k, ok] of log || []) {
+      if (!k) continue;
+      const t = this.data.topics[k] || (this.data.topics[k] = { a: 0, c: 0 });
+      t.a += 1; if (ok) t.c += 1;
+    }
+  },
+  /* a wrong answer goes on the list to try again; a right one takes it off */
+  miss(q) {
+    const m = this.data.mistakes, i = m.findIndex(x => x.t === q.t);
+    if (i >= 0) m.splice(i, 1);
+    m.push({ t: q.t, a: q.a, pre: q.pre, suf: q.suf, cap: q.cap, k: q.k });
+    while (m.length > 40) m.shift();
+  },
+  fixed(t) { const m = this.data.mistakes, i = m.findIndex(x => x.t === t); if (i >= 0) m.splice(i, 1); return i >= 0; },
+  /* a round without stars: warm-up, practice, a trick, fixing mistakes */
+  finishDrill(answered, correct, seconds, log) {
+    this.tally(log);
+    this.round(answered, correct, seconds);
+    this.save();
+  },
+  finishLevel(diff, idx, stars, seconds, correct, log) {
     const arr = this.data.levels[diff];
     while (arr.length <= idx) arr.push(0);
     const before = arr[idx] || 0;
@@ -89,6 +142,7 @@ const Store = {
     const k = diff + '-' + idx;
     if (stars > 0 && (!this.data.times[k] || seconds < this.data.times[k])) this.data.times[k] = Math.round(seconds * 10) / 10;
     this.data.last.diff = diff;
+    this.tally(log);
     this.round(QUESTIONS_PER_LEVEL, correct, seconds);
     this.save();
     return { before, now: arr[idx] };
@@ -103,6 +157,8 @@ const Store = {
     const g = this.game(id);
     const before = g.best[d] || 0;
     g.plays += 1; g.d = d;
+    const h = this.data.hist, k = id + ':' + d; h[k] = [...(Array.isArray(h[k]) ? h[k] : []), score].slice(-12);
+    this.data.recent = [id, ...this.data.recent.filter(x => x !== id)].slice(0, 8);
     g.best[d] = Math.max(before, score);
     this.round(answered || 0, correct || 0, seconds || 0);
     this.save();
@@ -137,7 +193,7 @@ const Sfx = {
       if (this.ctx.state !== 'running') this.ctx.resume();
     } catch (e) { /* ignore */ }
   },
-  play(name) {
+  play(name, k = 0) {
     if (window.__TEST__ || !Store.data || !Store.data.settings.sound) return;
     try {
       if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); }
@@ -145,7 +201,7 @@ const Sfx = {
       const t = this.ctx.currentTime + 0.005;
       switch (name) {
         case 'key': this.tone(880, t, 0.035, 'sine', 0.035); break;
-        case 'ok': this.tone(660, t, 0.09, 'sine', 0.11); this.tone(990, t + 0.075, 0.16, 'sine', 0.11); break;
+        case 'ok': { const up = 2 ** ([0, 2, 4, 7, 9, 12][Math.min(k, 5)] / 12); this.tone(587 * up, t, 0.09, 'sine', 0.11); this.tone(880 * up, t + 0.075, 0.16, 'sine', 0.11); break; }      // k = how many right in a row before this one
         case 'bad': this.tone(210, t, 0.24, 'triangle', 0.16, 130); break;
         case 'pop': this.tone(520, t, 0.08, 'sine', 0.08, 820); break;
         case 'star': this.tone(1175, t, 0.07, 'sine', 0.1); this.tone(1568, t + 0.06, 0.26, 'sine', 0.1); break;
@@ -156,7 +212,7 @@ const Sfx = {
     } catch (e) { /* sound is optional */ }
   },
 };
-const sfx = n => Sfx.play(n);
+const sfx = (n, k) => Sfx.play(n, k);
 
 /* ---------- icons (simple line icons) ---------- */
 const IC = {
@@ -190,6 +246,48 @@ const IC = {
   sound: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
   reset: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+  shapes: '<circle cx="7" cy="17" r="4"/><rect width="8" height="8" x="13" y="13" rx="1.8"/><path d="M12 3 7.6 10h8.8z"/>',
+  cage: '<rect width="18" height="18" x="3" y="3" rx="3"/><path d="M12 3v9H3"/><path d="M12 12h9"/>',
+  merge: '<rect width="11" height="11" x="3" y="10" rx="2.4"/><path d="M8 6.5V5.4A2.4 2.4 0 0 1 10.4 3h8.2A2.4 2.4 0 0 1 21 5.4v8.2a2.4 2.4 0 0 1-2.4 2.4H17.5"/>',
+  path: '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H17"/>',
+  pixels: '<path d="M3 3h6v6H3z"/><path d="M15 3h6v6h-6z"/><path d="M9 9h6v6H9z"/><path d="M3 15h6v6H3z"/><path d="M15 15h6v6h-6z"/>',
+  tube: '<path d="M8.5 2h7"/><path d="M14.5 2v16a2.5 2.5 0 0 1-5 0V2"/><path d="M9.5 13h5"/>',
+  cards: '<rect width="12" height="15" x="8.5" y="3" rx="2.4"/><path d="M5.6 7.2 4.7 7.5a2 2 0 0 0-1.3 2.5l3 9.4a2 2 0 0 0 2.5 1.3l5-1.5"/>',
+  echo: '<circle cx="12" cy="12" r="2"/><path d="M8 8a5.6 5.6 0 0 0 0 8"/><path d="M16 8a5.6 5.6 0 0 1 0 8"/><path d="M5 5a9.9 9.9 0 0 0 0 14"/><path d="M19 5a9.9 9.9 0 0 1 0 14"/>',
+  crown: '<path d="M3 7.5l4.6 3.6L12 4.5l4.4 6.6L21 7.5l-2 10.5H5z"/>',
+  sun: '<circle cx="12" cy="12" r="4.3"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5" stroke-width="2.2"/>',
+  moon: '<path d="M20 14.3A8.4 8.4 0 1 1 9.7 4 6.6 6.6 0 0 0 20 14.3z"/>',
+  mine: '<circle cx="10" cy="14.5" r="6.8"/><path d="m14.8 9.7 2.4-2.4"/><path d="M16 6.1 18.4 8.5"/><path d="M18.6 5.9c.9-1 .6-2.2 1.9-2.9"/><path d="M6.9 14a3.4 3.4 0 0 1 3-3"/>',
+  exit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3.5 12H14M10 8l4 4-4 4"/>',
+  puzzle: '<path d="M9.5 4.5a2 2 0 1 1 4 0V6H18v4.5h1.5a2 2 0 1 1 0 4H18V20h-4.5v-1.5a2 2 0 1 0-4 0V20H4.5v-5.5H6a2 2 0 1 0 0-4H4.5V6h5z"/>',
+  connect: '<circle cx="5" cy="5" r="2.4"/><circle cx="19" cy="19" r="2.4"/><path d="M7.4 5H16a3 3 0 0 1 3 3v8.6M5 12v4a3 3 0 0 0 3 3h3"/><circle cx="5" cy="12" r=".6"/>',
+  pattern: '<circle cx="6" cy="6" r="3"/><rect x="15" y="3" width="6" height="6" rx="1.4"/><rect x="3" y="15" width="6" height="6" rx="1.4"/><path d="M16.2 16.4a1.9 1.9 0 1 1 2.6 1.9c-.6.3-.8.6-.8 1.2M18 21.4v.1"/>',
+  cross: '<rect x="3" y="8.5" width="18" height="7" rx="2"/><rect x="8.5" y="3" width="7" height="18" rx="2"/>',
+  fresh: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M17.2 3v7.5M13.5 6.7H21"/>',
+  who: '<circle cx="9" cy="8" r="4"/><path d="M2.5 20.5a6.5 6.5 0 0 1 11-4.7"/><path d="M16 10.8a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8M18.5 18.6v.1"/>',
+  scales: '<path d="M12 4v16M8 20.5h8M4 9l16-4"/><path d="M4 9l-2.2 5.5a2.5 2.5 0 0 0 4.4 0zM20 5l-2.2 5.5a2.5 2.5 0 0 0 4.4 0z"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  balls: '<circle cx="6.5" cy="7.5" r="3.5" fill="currentColor"/><circle cx="17.5" cy="7.5" r="3.5"/><circle cx="6.5" cy="17" r="3.5"/><circle cx="17.5" cy="17" r="3.5" fill="currentColor"/>',
+  arrows: '<path d="M4 12h15M14.5 7.5L19 12l-4.500 4.500"/><path d="M8.500 3L6.500 5l2 2M14 3l-2 2 2 2M8.500 17l-2 2 2 2M14 17l-2 2 2 2"/>',
+  swap: '<path d="M4 8h14M14.5 4.5L18 8l-3.5 3.5M20 16H6M9.5 12.5L6 16l3.5 3.5"/>',
+  share: '<path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/>',
+  climb: '<path d="m8 3 4 8 5-5 5 15H2z"/><path d="M4.1 15.1c2.6-1.4 5.3-1.4 7.9.5 2.6 1.9 5.2 1.9 7.8.5"/>',
+  route: '<path d="M12 21s-6.5-5.4-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/>',
+  search: '<circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.6-4.6"/>',
+  calendar: '<rect width="18" height="17" x="3" y="4" rx="3"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/>',
+  games: '<path d="M6.5 11h4"/><path d="M8.5 9v4"/><path d="M15.5 12h.01"/><path d="M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4a2 2 0 0 1 1.4-.6h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.4a4 4 0 0 0-4-3.6z"/>',
+  grid: '<rect width="7" height="7" x="3" y="3" rx="1.6"/><rect width="7" height="7" x="14" y="3" rx="1.6"/><rect width="7" height="7" x="14" y="14" rx="1.6"/><rect width="7" height="7" x="3" y="14" rx="1.6"/>',
+  hash: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="m16 3-2 18"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  drop: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  spin: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  podium: '<path d="M9 21V6h6v15"/><path d="M3 21v-8h6"/><path d="M15 10h6v11"/><path d="M2 21h20"/>',
+  approx: '<path d="M4 9.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/><path d="M4 16.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/>',
+  bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  medal: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+  dumbbell: '<path d="M6.5 6v12"/><path d="M17.5 6v12"/><path d="M3 9v6"/><path d="M21 9v6"/><path d="M6.5 12h11"/>',
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>',
   unlock: '<rect width="16" height="10" x="4" y="11" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>',
 };
 const icon = (name, size = 20, fill = false) =>

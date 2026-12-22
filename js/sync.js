@@ -7,10 +7,11 @@
 
 const SYNC_URL = 'https://brain-gym-mfolv7-default-rtdb.europe-west1.firebasedatabase.app';   // empty = sync is not set up
 const SYNC_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';     // code letters: no 0 O 1 I L, easy to read and to type
-const SYNC_PROGRESS = ['levels', 'times', 'games', 'days', 'totals'];
+const SYNC_PROGRESS = ['levels', 'times', 'games', 'days', 'totals', 'marks', 'topics'];
 
 const syncNum = x => (typeof x === 'number' && isFinite(x) && x > 0 ? x : 0);
-const syncZero = () => ({ totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 }, days: {}, plays: {} });
+const syncZero = () => ({ totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 }, days: {}, plays: {}, ta: {}, tc: {} });     // ta, tc: per topic answered and correct
+const syncDayAgo = (n, from) => { const d = from ? new Date(from + 'T12:00:00') : new Date(); d.setDate(d.getDate() - n); return dayKey(d); };
 const syncGame = (data, id) => {
   if (!data.games[id]) data.games[id] = { d: 0, plays: 0, best: [0, 0, 0, 0] };
   if (!Array.isArray(data.games[id].best)) data.games[id].best = [0, 0, 0, 0];
@@ -30,14 +31,28 @@ function syncMine(data, others) {
   for (const k of Object.keys(m.totals)) m.totals[k] = Math.max(0, syncNum((data.totals || {})[k]) - syncNum((o.totals || {})[k]));
   for (const k of Object.keys(data.days || {})) { const v = syncNum(data.days[k]) - syncNum((o.days || {})[k]); if (v > 0) m.days[k] = v; }
   for (const id of Object.keys(data.games || {})) { const v = syncNum((data.games[id] || {}).plays) - syncNum((o.plays || {})[id]); if (v > 0) m.plays[id] = v; }
+  for (const id of Object.keys(data.topics || {})) {
+    const t = data.topics[id] || {}, a = syncNum(t.a) - syncNum((o.ta || {})[id]), c = syncNum(t.c) - syncNum((o.tc || {})[id]);
+    if (a > 0) m.ta[id] = a;
+    if (c > 0) m.tc[id] = c;
+  }
   return m;
 }
 
 /* the record a device writes online */
-function syncRecord(data, others) {
+function syncRecord(data, others, today) {
   const best = {};
   for (const id of Object.keys(data.games || {})) best[id] = (data.games[id].best || []).slice(0, 4);
-  return { v: 1, epoch: Math.floor(syncNum(data.epoch)), levels: data.levels, times: data.times, best, bestStreak: syncNum(data.bestStreak), mine: syncMine(data, others) };
+  // the record must stay small: days from more than about a year ago, and yesterday's workout parts, stay at home
+  today = today || dayKey();
+  const old = syncDayAgo(400, today), mine = syncMine(data, others), marks = {};
+  for (const k of Object.keys(mine.days)) if (k < old) delete mine.days[k];
+  for (const k of Object.keys(data.marks || {})) {
+    if (k.startsWith('w:') && !k.startsWith('w:' + today + ':')) continue;
+    if (/^(wd|dc|dp|mr):/.test(k) && k.slice(3) < old) continue;
+    marks[k] = data.marks[k];
+  }
+  return { v: 1, epoch: Math.floor(syncNum(data.epoch)), levels: data.levels, times: data.times, best, bestStreak: syncNum(data.bestStreak), marks, mine };
 }
 
 /* Merges the records of the other devices into this device's progress.
@@ -57,10 +72,15 @@ function syncMerge(local, othersPrev, myId, records) {
     data.times = {}; data.days = {}; data.bestStreak = 0;
     data.totals = syncZero().totals;
     for (const id of Object.keys(data.games || {})) { data.games[id].plays = 0; data.games[id].best = [0, 0, 0, 0]; }
+    data.marks = {}; data.topics = {};
+    if (Array.isArray(data.mistakes)) data.mistakes = [];
+    if (Array.isArray(data.seen)) data.seen = [];
+    if (Array.isArray(data.recent)) { data.recent = []; data.hist = {}; }
     othersPrev = null; wiped = true;
   }
   data.epoch = epoch;
   if (!data.games) data.games = {};
+  if (!data.marks || typeof data.marks !== 'object') data.marks = {};
   const mine = syncMine(data, othersPrev), others = syncZero();
 
   for (const x of all) {
@@ -70,6 +90,13 @@ function syncMerge(local, othersPrev, myId, records) {
     for (const k of Object.keys(others.totals)) others.totals[k] += syncNum((m.totals || {})[k]);
     for (const k of Object.keys(m.days || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(k)) others.days[k] = (others.days[k] || 0) + syncNum(m.days[k]);
     for (const g of Object.keys(m.plays || {})) if (/^[a-z0-9]{1,20}$/.test(g)) others.plays[g] = (others.plays[g] || 0) + syncNum(m.plays[g]);
+    for (const g of Object.keys(m.ta || {})) if (/^[a-z]{2,8}$/.test(g)) others.ta[g] = (others.ta[g] || 0) + syncNum(m.ta[g]);
+    for (const g of Object.keys(m.tc || {})) if (/^[a-z]{2,8}$/.test(g)) others.tc[g] = (others.tc[g] || 0) + syncNum(m.tc[g]);
+    // marks only go up
+    for (const k of Object.keys(r.marks || {})) {
+      const v = Math.floor(syncNum(r.marks[k]));
+      if (v && v < 1e6 && /^[a-z]{1,3}:[a-z0-9:-]{1,24}$/.test(k) && v > syncNum(data.marks[k])) data.marks[k] = v;
+    }
     // the best results win
     for (const diff of Object.keys(data.levels)) {
       const theirs = Array.isArray((r.levels || {})[diff]) ? r.levels[diff] : [];
@@ -96,6 +123,12 @@ function syncMerge(local, othersPrev, myId, records) {
   for (const k of new Set([...Object.keys(mine.days), ...Object.keys(others.days)])) days[k] = (mine.days[k] || 0) + (others.days[k] || 0);
   data.days = days;
   for (const g of new Set([...Object.keys(mine.plays), ...Object.keys(others.plays)])) syncGame(data, g).plays = (mine.plays[g] || 0) + (others.plays[g] || 0);
+  const topics = {};
+  for (const g of new Set([...Object.keys(mine.ta), ...Object.keys(mine.tc), ...Object.keys(others.ta), ...Object.keys(others.tc)])) {
+    const a = (mine.ta[g] || 0) + (others.ta[g] || 0), c = (mine.tc[g] || 0) + (others.tc[g] || 0);
+    if (a > 0 || c > 0) topics[g] = { a: Math.max(a, c), c };
+  }
+  data.topics = topics;
   return { data, others, wiped };
 }
 
@@ -180,10 +213,12 @@ const Sync = {
       const before = syncView(Store.data);
       const m = syncMerge(Store.data, c.others, c.id, records);
       for (const k of SYNC_PROGRESS) syncInto(Store.data[k], m.data[k]);
+      if (m.wiped) { Store.data.mistakes.length = 0; Store.data.seen.length = 0; Store.data.recent = []; Store.data.hist = {}; Store.data.open = {}; }
       Store.data.epoch = m.data.epoch;
       Store.data.bestStreak = Math.max(m.data.bestStreak || 0, Store.streak());
       c.others = m.others; c.at = Date.now();
       const changed = syncView(Store.data) !== before;
+      if (changed && typeof Badges !== 'undefined') Badges.settle();
       this.applying = true; Store.save(); this.applying = false;
 
       const mine = JSON.stringify(syncRecord(Store.data, c.others));
@@ -217,7 +252,7 @@ const Sync = {
   changed() { if (typeof UI !== 'undefined' && UI.modal && UI.modal.onSync) UI.modal.onSync(); },
   refresh() {
     if (typeof UI === 'undefined' || UI.modal || !UI.root) return;
-    if (['home', 'map', 'stats'].includes(UI.cur.name)) { const y = UI.root.scrollTop; go(UI.cur.name, UI.cur.arg); UI.root.scrollTop = y; }
+    if (['home', 'map', 'stats', 'tricks', 'practice', 'games', 'daily', 'check', 'puzzle'].includes(UI.cur.name)) { const y = UI.root.scrollTop; go(UI.cur.name, UI.cur.arg); UI.root.scrollTop = y; }
   },
 };
 

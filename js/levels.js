@@ -86,7 +86,7 @@ const origPrice = (ps, base) => () => {
   return Q(`After ${p}% off it costs $${n * (100 - p) / 100}. Price before?`, n, { expr: false, pre: '$' });
 };
 const afterRise = () => {
-  const [p, n] = tryGen(() => [pick([10, 15, 20, 25, 30, 40, 50, 60]), R(2, 30) * 20], ([p, n]) => Number.isInteger(n * (100 + p) / 100));
+  const [p, n] = tryGen(() => [pick([10, 20, 25, 30, 40, 50, 60]), R(2, 30) * 20], ([p, n]) => Number.isInteger(n * (100 + p) / 100));
   return Q(`After a ${p}% rise it is ${n * (100 + p) / 100}. What was it before?`, n, { expr: false });
 };
 const pctChange = () => {
@@ -104,7 +104,7 @@ const compound = () => {
     return [n, p, q, n * (1 + p / 100) * (1 + q / 100)];
   }, r => isDec(r[3], 0));
   const sg = x => (x > 0 ? '+' : '−') + Math.abs(x) + '%';
-  return Q(`${r[0]} → ${sg(r[1])} → ${sg(r[2])}`, r[3]);
+  return Q(`${r[0]} → ${sg(r[1])} → ${sg(r[2])}`, r[3], { cap: 'first one change, then the other' });
 };
 
 /* fractions and decimals */
@@ -203,15 +203,15 @@ const money = () => pick([
   },
   () => {
     const [n, p] = tryGen(() => [R(1, 10) * 20, pick([15, 18, 20, 12.5, 22])], ([n, p]) => isDec(n * p / 100, 1));
-    return Q(`$${n} bill + ${p}% tip`, n + n * p / 100, { pre: '$' });
+    return Q(`$${n} bill + ${p}% tip. Total?`, n + n * p / 100, { pre: '$' });
   },
-  () => { const k = R(3, 8), u = R(3, 15), m = tryGen(() => R(4, 12), v => v !== k); return Q(`${k} cost $${k * u}. Price of ${m}?`, m * u, { expr: false, pre: '$' }); },
-  () => { const a = R(1, 5), b = a + R(1, 4), k = R(4, 25); return Q(`$${(a + b) * k} split ${a} : ${b}. Bigger share?`, b * k, { expr: false, pre: '$' }); },
+  () => { const p = R(6, 24), m = R(2, 6) * 3; return Q(`Buy 3, pay for 2. $${p} each. Price of ${m}?`, m / 3 * 2 * p, { expr: false, pre: '$' }); },
+  () => { const [a, b] = pick([[1, 2], [1, 3], [1, 4], [1, 5], [2, 3], [2, 5], [2, 7], [3, 4], [3, 5], [3, 7], [4, 5]]), k = R(4, 25); return Q(`$${(a + b) * k} split ${a} : ${b}. Bigger share?`, b * k, { expr: false, pre: '$' }); },
 ])();
 const rate = () => pick([
-  () => { const v = pick([40, 50, 60, 80, 90, 120]), t = pick([1.5, 2.5, 0.5, 3, 4, 3.5]); return Q(`${v * t} km in ${t} hours. Speed in km/h?`, v, { expr: false }); },
+  () => { const v = pick([40, 50, 60, 80, 90, 120]), t = pick([1.5, 2.5, 3.5, 4.5, 1.5, 2.5]); return Q(`${v * t} km in ${t} hours. Speed in km/h?`, v, { expr: false }); },
   () => {
-    const [v, m] = tryGen(() => [pick([40, 60, 80, 90, 120, 48, 72]), pick([15, 30, 45, 20, 40, 10, 90, 50, 75])], ([v, m]) => Number.isInteger(v * m / 60));
+    const [v, m] = tryGen(() => [pick([40, 60, 80, 90, 120, 48, 72]), pick([15, 45, 20, 40, 10, 90, 50, 75, 25, 35])], ([v, m]) => Number.isInteger(v * m / 60));
     return Q(`${v} km/h for ${m} minutes. How many km?`, v * m / 60, { expr: false });
   },
   () => {
@@ -227,131 +227,240 @@ const series = () => pick([
   () => { const a = R(3, 9), n = R(5, 10); return Q(`${a} + ${2 * a} + ${3 * a} + … + ${n * a}`, a * n * (n + 1) / 2); },
 ])();
 
-/* ---------- the 100 levels ---------- */
-const L = (t, g, par) => ({ t, g, par });
+/* everyday sums: money, time, sharing. o = no plain sum, so Sprint and Bigger leave them out */
+const clock = m => `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, '0')}`;
+const timeGap = (lo, hi, step) => () => { const a = R(7 * 12, Math.min(20 * 12, Math.floor((24 * 60 - 5 - hi) / 5))) * 5 + (step === 1 ? R(0, 4) : 0), n = R(Math.ceil(lo / step), Math.floor(hi / step)) * step; return Q(`How many minutes from ${clock(a)} to ${clock(a + n)}?`, n, { expr: false }); };
+const LIFE = [
+  [
+    () => { const p = pick([10, 20, 50]), n = R(Math.ceil(p / 5), p - 1); return Q(`You pay $${p} for $${n}. Change?`, p - n, { expr: false, pre: '$' }); },
+    () => { const n = R(2, 6), p = R(2, 12); return Q(`${n} tickets at $${p} each?`, n * p, { expr: false, pre: '$' }); },
+    () => { const n = R(2, 5), p = R(3, 15); return Q(`$${n * p} shared by ${n} friends. Each pays?`, p, { expr: false, pre: '$' }); },
+    timeGap(10, 55, 5),
+    () => { const n = R(6, 40) * 2; return Q(`$${n} at half price?`, n / 2, { expr: false, pre: '$' }); },
+  ],
+  [
+    () => { const p = pick([20, 50, 100]), n = R(Math.ceil(p / 4), p - 2) + 0.5; return Q(`You pay $${p} for $${n.toFixed(2)}. Change?`, p - n, { expr: false, pre: '$' }); },
+    () => { const n = R(3, 8), p = R(11, 25); return Q(`$${n * p} shared by ${n} friends. Each pays?`, p, { expr: false, pre: '$' }); },
+    () => { const n = R(2, 12) * 10, p = pick([10, 20]); return Q(`$${n} bill, ${p}% tip. How much is the tip?`, n * p / 100, { expr: false, pre: '$' }); },
+    timeGap(50, 150, 5),
+    () => { const k = R(2, 5), u = R(2, 9), m = tryGen(() => R(3, 10), v => v % k !== 0); return Q(`${k} cost $${k * u}. Price of ${m}?`, m * u, { expr: false, pre: '$' }); },
+    () => { const h = R(1, 4), m = pick([10, 15, 20, 30, 40, 45]); return Q(`${h} h ${m} min. How many minutes?`, h * 60 + m, { expr: false }); },
+  ],
+  [
+    () => { const [n, p] = tryGen(() => [R(2, 24) * 10, pick([15, 20, 25, 5])], ([n, p]) => isDec(n * p / 100, 1)); return Q(`$${n} bill + ${p}% tip. Total?`, n + n * p / 100, { expr: false, pre: '$' }); },
+    () => { const k = pick([4, 6, 8]), g = k * R(5, 20) * 5, m = pick([4, 6, 8, 10, 12].filter(x => x !== k)); return Q(`${k} people need ${g} g of rice. ${m} people?`, g / k * m, { expr: false }); },
+    () => { const p = R(3, 25); return Q(`$${p} a week. How much in a year (52 weeks)?`, p * 52, { expr: false, pre: '$' }); },
+    timeGap(95, 330, 1),
+    () => { const n = R(3, 9), p = R(2, 19) + 0.95; return Q(`${n} things at $${p.toFixed(2)} each?`, tidy(n * p), { expr: false, pre: '$' }); },
+    () => { const h = R(5, 9), w = R(11, 24); return Q(`${h} hours at $${w}.50 an hour?`, h * (w + 0.5), { expr: false, pre: '$' }); },
+  ],
+];
+const life = d => () => pick(LIFE[d])();
 
-const LEVEL_GROUPS = {
+/* ---------- the 100 levels ---------- */
+/* Each difficulty has 5 chapters of 4 levels, and each chapter ends with a checkpoint.
+   A level: name, topic, question maker, seconds per question for 3 stars. */
+const L = (t, topic, g, par) => ({ t, topic, g, par });
+
+const CHAPTERS = {
   easy: [
-    [ L('Small sums', add([1, 9], [1, 9])),
-      L('Take away', sub([3, 12], [1, 9])),
-      L('Sums past ten', add([10, 40], [2, 9])),
-      L('Minus ones', sub([11, 50], [2, 9])) ],
-    [ L('Tables 2 · 5 · 10', mul(of(2, 5, 10), [2, 10])),
-      L('Tables 3 · 4', mul(of(3, 4), [2, 10])),
-      L('Double and half', dbl(6, 40)),
-      L('Divide by 2 · 5 · 10', div(of(2, 5, 10), [2, 10])) ],
-    [ L('Tens', tens),
-      L('Two-digit sums', add([11, 88], [11, 88], noCarry)),
-      L('Two-digit minus', sub([25, 99], [11, 88], noBorrow)),
-      L('Tables 6 to 9', mul([6, 9], [2, 10])) ],
-    [ L('Division tables', div([3, 9], [2, 10])),
-      L('10% and 50%', pct([10, 50], () => R(1, 20) * 10)),
-      L('Halves and quarters', fracOf([[1, 2], [1, 3], [1, 4]], 2, 12)),
-      L('Missing number', missAdd(2, 12)) ],
-    [ L('Carry the one', add([15, 79], [15, 79], carry)),
-      L('Borrow', sub([21, 99], [12, 89], borrow)),
-      L('Three numbers', mix(add3([2, 9]), x10)),
-      L('Easy percents', pct([10, 25, 50], () => pick([R(1, 20) * 10, R(1, 25) * 4, R(1, 10) * 20]))) ],
+    ['Plus and minus',
+      L('Small sums', 'add', add([2, 9], [2, 9]), 5),
+      L('Take away', 'sub', sub([5, 15], [2, 9]), 5),
+      L('Sums past ten', 'add', add([11, 49], [3, 9]), 5),
+      L('Minus ones', 'sub', sub([20, 60], [3, 9]), 6)],
+    ['Times tables',
+      L('Tables 2 · 5 · 10', 'mul', mul(of(2, 5, 10), [2, 10]), 5),
+      L('Double and half', 'mul', dbl(6, 40), 5),
+      L('Tables 3 · 4', 'mul', mul(of(3, 4), [2, 10]), 5),
+      L('Tables 6 to 9', 'mul', mul([6, 9], [2, 10]), 5)],
+    ['Two digits',
+      L('Tens', 'add', tens, 5),
+      L('Two-digit sums', 'add', add([11, 88], [11, 88], noCarry)),
+      L('Two-digit minus', 'sub', sub([25, 99], [11, 88], (a, b) => noBorrow(a, b) && a - b > 9)),
+      L('Times 10 and 100', 'mul', x10, 5)],
+    ['Divide and share',
+      L('Divide by 2 · 5 · 10', 'div', div(of(2, 5, 10), [2, 10]), 5),
+      L('Division tables', 'div', div([3, 9], [2, 10]), 5),
+      L('Half, third, quarter', 'frac', fracOf([[1, 2], [1, 3], [1, 4]], 2, 12)),
+      L('10% and 50%', 'pct', pct([10, 50], () => R(1, 20) * 10))],
+    ['One step further',
+      L('Carry the one', 'add', add([15, 79], [15, 79], carry), 7),
+      L('Borrow', 'sub', sub([21, 99], [12, 89], borrow), 8),
+      L('Missing number', 'alg', missAdd(4, 25), 7),
+      L('Easy percents', 'pct', pct([10, 25, 50], () => pick([R(1, 20) * 10, R(2, 25) * 4, R(1, 10) * 20])), 7)],
   ],
   medium: [
-    [ L('Quick sums', add([25, 99], [25, 99], carry)),
-      L('Quick minus', sub([40, 99], [15, 89], borrow)),
-      L('Hundreds plus', add([100, 899], [11, 99])),
-      L('Hundreds minus', sub([100, 999], [11, 99])) ],
-    [ L('Tables to 12', mul([6, 12], [6, 12])),
-      L('Two digits × one', mul([12, 39], [3, 7])),
-      L('Division', div([3, 9], [11, 25])),
-      L('Times 5 and 11', mix(mul([12, 62], of(11), null, true), mul([12, 98], of(5), null, true))) ],
-    [ L('10 · 20 · 5 percent', pct([10, 20, 5], () => R(2, 40) * 10)),
-      L('25 · 50 · 75 percent', pct([25, 50, 75], () => R(2, 50) * 4)),
-      L('Fractions of', fracOf([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [5, 6], [3, 8], [5, 8]], 2, 10)),
-      L('More percents', pct([15, 30, 40, 60, 70, 80, 90], () => R(1, 20) * 10)) ],
-    [ L('Squares to 15', square(3, 15)),
-      L('Order of operations', mix(T.apbxc, T.axbmc, T.paren)),
-      L('Find the number', mix(missMul([2, 9], [3, 12]), missAdd(15, 60))),
-      L('Decimals', decAdd(1, 9)) ],
-    [ L('Sale prices', sale([10, 20, 25, 50], () => R(1, 10) * 20)),
-      L('Three in a row', addSub([20, 80], [11, 60])),
-      L('Square roots', root(4, 15)),
-      L('Averages', avg(3, 4, 30)) ],
+    ['Faster plus and minus',
+      L('Quick sums', 'add', add([25, 99], [25, 99], carry), 7),
+      L('Quick minus', 'sub', sub([40, 99], [15, 89], borrow), 8),
+      L('Hundreds plus', 'add', add([100, 899], [11, 99])),
+      L('Hundreds minus', 'sub', sub([110, 999], [11, 99], (a, b) => a - b > 40), 10)],
+    ['Times and divide',
+      L('Tables to 12', 'mul', mul([6, 12], [6, 12]), 6),
+      L('Two digits × one', 'mul', mul([12, 39], [3, 7])),
+      L('Division', 'div', div([3, 9], [11, 25])),
+      L('Times 5 and 11', 'mul', mix(mul([12, 62], of(11), null, true), mul([12, 98], of(5), null, true)))],
+    ['Parts of a number',
+      L('10 · 20 · 5 percent', 'pct', pct([10, 20, 5], () => R(2, 40) * 10)),
+      L('25 · 50 · 75 percent', 'pct', pct([25, 50, 75], () => R(2, 50) * 4)),
+      L('Fractions of', 'frac', fracOf([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [5, 6], [3, 8], [5, 8]], 2, 10)),
+      L('More percents', 'pct', pct([15, 30, 40, 60, 70, 80, 90], () => R(1, 20) * 10), 11)],
+    ['Squares and signs',
+      L('Squares to 15', 'pow', square(3, 15), 6),
+      L('Square roots', 'pow', root(4, 15), 6),
+      L('Order of operations', 'mix', mix(T.apbxc, T.axbmc, T.paren)),
+      L('Find the number', 'alg', mix(missMul([2, 9], [3, 12]), missAdd(15, 60)))],
+    ['Everyday math',
+      L('Decimals', 'frac', decAdd(1, 9)),
+      L('Sale prices', 'pct', sale([10, 20, 25, 50], () => R(1, 10) * 20), 11),
+      L('Averages', 'mix', avg(3, 4, 30), 13),
+      L('Shopping and time', 'real', life(1), 14)],
   ],
   hard: [
-    [ L('Big sums', add([120, 899], [120, 899])),
-      L('Big minus', sub([300, 999], [120, 890])),
-      L('Bigger times', mix(mul([24, 99], [4, 9]), mul([101, 250], [3, 6]))),
-      L('Long division', div([3, 9], [26, 120])) ],
-    [ L('Teens × teens', mul([11, 19], [11, 19])),
-      L('Shortcuts', mix(mul([23, 99], of(11), null, true), mul([13, 40], of(12), null, true), () => { const n = R(6, 30) * 2; return Q(`${n} × 15`, n * 15); }, mul([5, 40], of(25), null, true))),
-      L('Squares to 25', square(11, 25)),
-      L('Divide by two digits', div(of(11, 12, 13, 14, 15, 16, 18, 25), [4, 24])) ],
-    [ L('Any percent', pct([35, 45, 65, 85, 12, 8, 6, 4, 3, 7, 30, 70, 60, 15], () => pick([50, 60, 80, 120, 150, 200, 250, 300, 400, 40, 20]))),
-      L('Tricky percents', pct([15, 5, 35, 45, 12, 18, 22, 55], () => R(6, 90) * 2, 1)),
-      L('What percent?', whatPct([5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 80], () => pick([20, 40, 60, 80, 120, 200, 50, 150, 160, 240]))),
-      L('Up and down', pctUp([10, 15, 20, 25, 30, 40, 5], () => R(2, 30) * 20)) ],
-    [ L('Fractions', mix(
+    ['Big numbers',
+      L('Big sums', 'add', add([120, 899], [120, 899])),
+      L('Big minus', 'sub', sub([300, 999], [120, 890], (a, b) => a - b > 60 && b % 10 > 0)),
+      L('Bigger times', 'mul', mix(mul([24, 99], [4, 9]), mul([101, 250], [3, 6]))),
+      L('Long division', 'div', div([3, 9], [26, 120]))],
+    ['Two-digit times',
+      L('Shortcuts', 'mul', mix(mul([23, 99], of(11), null, true), mul([13, 40], of(12), null, true), () => { const n = R(6, 30) * 2; return Q(`${n} × 15`, n * 15); }, mul([5, 40], of(25), null, true))),
+      L('Teens × teens', 'mul', mul([11, 19], [11, 19])),
+      L('Squares to 25', 'pow', square(11, 25), 12),
+      L('Divide by two digits', 'div', div(of(11, 12, 13, 14, 15, 16, 18, 25), [4, 24]))],
+    ['Percent power',
+      L('Any percent', 'pct', pct([35, 45, 65, 85, 12, 8, 6, 4, 3, 7, 30, 70, 60, 15], () => pick([50, 60, 80, 120, 150, 200, 250, 300, 400, 40, 20]))),
+      L('Up and down', 'pct', pctUp([10, 15, 20, 25, 30, 40, 5], () => R(2, 30) * 20)),
+      L('What percent?', 'pct', whatPct([5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 80], () => pick([20, 40, 60, 80, 120, 200, 50, 150, 160, 240]))),
+      L('Tricky percents', 'pct', pct([15, 5, 35, 45, 12, 18, 22, 55], () => R(6, 90) * 2, 1), 18)],
+    ['Fractions and x',
+      L('Fractions', 'frac', mix(
         fracOf([[3, 8], [5, 8], [7, 8], [5, 6], [2, 7], [3, 7], [4, 9], [5, 9], [7, 12], [5, 12]], 3, 12),
-        fracPct([[1, 2], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5], [1, 10], [3, 10], [7, 10], [9, 10], [1, 20], [3, 20], [1, 25], [1, 8], [3, 8]]))),
-      L('Brackets', mix(T.paren2, T.twoProd, T.parenSub, T.divMix)),
-      L('Decimal times', decMul(1)),
-      L('Solve for x', lin([2, 9], [2, 12], [1, 20])) ],
-    [ L('Smart products', smart),
-      L('Powers and roots', mix(pow([[2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [2, 9], [2, 10], [3, 3], [3, 4], [4, 3], [5, 3], [6, 3], [10, 3], [10, 4]]), root(11, 25))),
-      L('Averages', mix(avg(4, 10, 60), avg(5, 10, 50))),
-      L('Work backwards', mix(revPct([10, 20, 25, 50, 5, 40], () => R(2, 30) * 20), origPrice([10, 20, 25, 50], () => R(2, 25) * 20))) ],
+        fracPct([[2, 5], [3, 5], [4, 5], [1, 20], [3, 20], [7, 20], [9, 20], [1, 25], [3, 25], [6, 25], [1, 8], [3, 8], [5, 8], [7, 8]]))),
+      L('Decimal times', 'frac', decMul(1)),
+      L('Brackets', 'mix', mix(T.paren2, T.twoProd, T.parenSub, T.divMix)),
+      L('Solve for x', 'alg', lin([2, 9], [2, 12], [1, 20]))],
+    ['Think smart',
+      L('Smart products', 'mul', smart),
+      L('Powers and roots', 'pow', mix(pow([[2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [2, 9], [2, 10], [3, 3], [3, 4], [4, 3], [5, 3], [6, 3], [10, 3], [10, 4]]), root(11, 25))),
+      L('Bills, work and recipes', 'real', life(2), 20),
+      L('Work backwards', 'pct', mix(revPct([10, 20, 25, 50, 5, 40], () => R(2, 30) * 20), origPrice([10, 20, 25, 50], () => R(2, 25) * 20)), 18)],
   ],
   extra: [
-    [ L('Triple sums', mix(addSub([200, 900], [120, 700]), add([1000, 5000], [200, 999]))),
-      L('Two digits × two digits', mul([12, 35], [12, 35])),
-      L('Big times', mul([123, 999], [4, 9])),
-      L('Big division', mix(div([6, 9], [111, 500]), div([12, 25], [12, 40]))) ],
-    [ L('Monster multiply', mul([21, 79], [21, 79], (a, b) => a * b < 5000), 32),
-      L('Squares to 60', square(26, 60)),
-      L('Wild percents', pct([17, 13, 23, 35, 45, 65, 7.5, 12.5, 2.5, 37.5, 62.5, 125, 150, 175], () => pick([200, 300, 400, 80, 160, 240, 120, 600, 800, 40, 500, 60]), 1)),
-      L('Percent change', mix(pctChange, compound)) ],
-    [ L('Fractions and decimals', mix(
+    ['Huge numbers',
+      L('Triple sums', 'add', mix(addSub([200, 900], [120, 700]), () => { const a = R(1000, 4999), b = R(201, 899), c = R(101, 799); return Q(`${a} + ${b} − ${c}`, a + b - c); })),
+      L('Two digits × two digits', 'mul', mul([12, 35], [12, 35])),
+      L('Big times', 'mul', mul([123, 999], [4, 9])),
+      L('Big division', 'div', mix(div([6, 9], [111, 500]), div([12, 25], [12, 40])))],
+    ['Monster times',
+      L('Friendly giants', 'mul', giants),
+      L('Squares to 60', 'pow', square(26, 60)),
+      L('Big roots', 'pow', mix(root(26, 60), cbrt(4, 12))),
+      L('Monster multiply', 'mul', mul([21, 79], [21, 79], (a, b) => a * b < 5000), 32)],
+    ['Percent master',
+      L('Wild percents', 'pct', pct([17, 13, 23, 35, 45, 65, 7.5, 12.5, 2.5, 37.5, 62.5, 125, 150, 175], () => pick([200, 300, 400, 80, 160, 240, 120, 600, 800, 40, 500, 60]), 1)),
+      L('Percent change', 'pct', mix(pctChange, compound)),
+      L('Backwards percents', 'pct', mix(origPrice([15, 30, 35, 40, 60, 12.5], () => R(2, 25) * 20), afterRise, revPct([15, 35, 45, 60, 75, 12.5], () => R(2, 30) * 20))),
+      L('Money math', 'real', money)],
+    ['Fractions and formulas',
+      L('Fractions and decimals', 'frac', mix(
         fracOf([[7, 8], [5, 6], [11, 12], [7, 9], [9, 16], [5, 16], [13, 20], [7, 15]], 4, 15),
         fracDec([[1, 8], [3, 8], [5, 8], [7, 8], [3, 20], [7, 20], [9, 20], [9, 25], [7, 25], [3, 40], [7, 40], [11, 40], [3, 50]]))),
-      L('Long chains', mix(T.long1, T.long2, T.sqDiff, T.twoProdBig), 30),
-      L('Two-sided x', mix(lin2, lin([6, 15], [3, 15], [10, 60]))),
-      L('Backwards percents', mix(origPrice([15, 30, 35, 40, 60, 12.5], () => R(2, 25) * 20), afterRise, revPct([15, 35, 45, 60, 75, 12.5], () => R(2, 30) * 20))) ],
-    [ L('Big roots', mix(root(26, 60), cbrt(2, 12))),
-      L('Decimal products', decMul(2)),
-      L('Powers', pow([[2, 7], [2, 8], [2, 9], [2, 10], [2, 11], [2, 12], [3, 4], [3, 5], [3, 6], [4, 4], [4, 5], [5, 4], [6, 3], [7, 3], [8, 3], [9, 3], [11, 3], [12, 3], [15, 3]])),
-      L('Three steps', mix(T.three1, T.three2, T.three3, T.three4), 30) ],
-    [ L('Friendly giants', giants),
-      L('Money math', money),
-      L('Speed and rates', rate),
-      L('Number series', series) ],
+      L('Decimal products', 'frac', decMul(2)),
+      L('Two-sided x', 'alg', mix(lin2, lin([6, 15], [3, 15], [10, 60]))),
+      L('Long chains', 'mix', mix(T.long1, T.long2, T.sqDiff, T.twoProdBig), 30)],
+    ['Grandmaster',
+      L('Powers', 'pow', pow([[2, 7], [2, 8], [2, 9], [2, 10], [2, 11], [2, 12], [3, 4], [3, 5], [3, 6], [4, 4], [4, 5], [5, 4], [6, 3], [7, 3], [8, 3], [9, 3], [11, 3], [12, 3], [15, 3]])),
+      L('Three steps', 'mix', mix(T.three1, T.three2, T.three3, T.three4), 30),
+      L('Speed and rates', 'real', rate, 26),
+      L('Number series', 'mix', series, 26)],
   ],
 };
 
-/* 5 groups of 4 topics. After groups 1-4 comes a checkpoint (mix of that group),
-   after group 5 comes the final (mix of everything in that difficulty). */
+/* What each level trains. Used by Practice and by the stats. */
+const TOPICS = [
+  { id: 'add',  name: 'Plus',      sym: '+',   color: '#3ddc97', eg: '47 + 38' },
+  { id: 'sub',  name: 'Minus',     sym: '−',   color: '#35d7e6', eg: '83 − 29' },
+  { id: 'mul',  name: 'Times',     sym: '×',   color: '#4da3ff', eg: '23 × 4' },
+  { id: 'div',  name: 'Divide',    sym: '÷',   color: '#8f7bff', eg: '96 ÷ 8' },
+  { id: 'pct',  name: 'Percent',   sym: '%',   color: '#ffb84d', eg: '35% of 80' },
+  { id: 'frac', name: 'Fractions', sym: '½',   color: '#ff8a4d', eg: '¾ of 48 · 0.6 + 1.7' },
+  { id: 'pow',  name: 'Squares',   sym: 'x²',  color: '#ff6fb1', eg: '14² · √169' },
+  { id: 'alg',  name: 'Find x',    sym: '?',   color: '#ff7a66', eg: '3x + 4 = 19' },
+  { id: 'real', name: 'Real life', sym: '$',   color: '#5ad1a5', eg: 'tips · change · time' },
+  { id: 'mix',  name: 'Mixed',     sym: '( )', color: '#b9c0e4', eg: '(7 + 5) × 4 · averages' },
+];
+/* sums that are not in the levels of that difficulty, but good to practice */
+const TOPIC_EXTRA = { real: { 0: [life(0)] } };
+
+/* Levels 5, 10, 15 and 20 are checkpoints (a mix of the chapter), level 25 is the final (a mix of the whole difficulty). */
 const LEVELS = {};
 for (const D of DIFFS) {
   const out = [], all = [];
-  LEVEL_GROUPS[D.id].forEach((group, gi) => {
-    group.forEach(l => { out.push(l); all.push(l.g); });
-    if (gi < 4) out.push({ t: `Checkpoint ${gi + 1}`, g: mix(...group.map(l => l.g)), cp: true });
-    else out.push({ t: `${D.name} final`, g: mix(...all), final: true });
+  CHAPTERS[D.id].forEach(([chapter, ...group], gi) => {
+    group.forEach(l => {
+      const make = l.g;
+      l.ch = chapter;
+      l.g = () => { const q = make(); q.k = l.topic; return q; };    // every question knows its topic
+      out.push(l); all.push(l);
+    });
+    if (gi < 4) out.push({ t: `Checkpoint ${gi + 1}`, ch: chapter, g: mix(...group.map(l => l.g)), of: group, cp: true });
+    else out.push({ t: `${D.name} final`, ch: chapter, g: mix(...all.map(l => l.g)), of: all, final: true });
   });
   LEVELS[D.id] = out;
 }
+/* all 80 normal levels from the first to the last: a ladder that only goes up */
+const LADDER = DIFFS.flatMap((D, d) => LEVELS[D.id].map((l, i) => ({ l, d, i })).filter(x => x.l.topic));
 
-/* n different questions for one round */
+/* n different questions for one round. gen: one question maker, or a list with one for each place */
 function makeSet(gen, n) {
   // no repeats, no mirrored twins (6 + 8 then 8 + 6), and not the same answer twice in a row
   const seen = new Set(), sigs = new Set(), out = [];
   const sig = q => { const p = plain(q.t); return p.replace(/[\d.]+/g, '#') + '|' + (p.match(/[\d.]+/g) || []).sort().join(','); };
   while (out.length < n) {
-    const prev = out[out.length - 1];
+    const prev = out[out.length - 1], g = Array.isArray(gen) ? gen[out.length % gen.length] : gen;
     const fresh = q => !seen.has(q.t) && !sigs.has(sig(q)) && !(prev && prev.a === q.a);
-    let q = tryGen(gen, fresh, 60);
-    if (!fresh(q)) q = tryGen(gen, q => !seen.has(q.t), 60);
+    let q = tryGen(g, fresh, 60);
+    if (!fresh(q)) q = tryGen(g, q => !seen.has(q.t), 60);
     seen.add(q.t); sigs.add(sig(q)); out.push(q);
   }
   return out;
 }
+
+/* a rough guess of how much work a question is, to put the lighter ones first */
+function effort(q) {
+  const p = plain(q.t), ns = (p.match(/\d+(\.\d+)?/g) || []);
+  let e = Math.log2(2 + Math.abs(q.a)) * 0.35;
+  ns.forEach(n => { const s = n.replace('.', '').replace(/^0+|0+$/g, ''); e += s.length - (/^[125]$/.test(s) ? 0.6 : 0) + (n.includes('.') ? 0.3 : 0); });
+  if (ns.length === 2 && / \+ /.test(p) && carry(+ns[0], +ns[1])) e += 0.8;
+  if (ns.length === 2 && / − /.test(p) && borrow(+ns[0], +ns[1])) e += 0.8;
+  return e;
+}
+/* n questions that slowly get heavier */
+function rampSet(gen, n) {
+  const seen = new Set(), all = makeSet(gen, n * 2).filter(q => !seen.has(q.t) && seen.add(q.t)).map(q => ({ q, e: effort(q) })).sort((x, y) => x.e - y.e), out = [];
+  if (all.length < n) return makeSet(gen, n);
+  const step = all.length / n;                                       // small levels (squares) have fewer than 2n different questions
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * step), b = Math.floor((i + 1) * step) - 1; out.push(all[R(a, Math.max(a, b))].q); }
+  for (let i = 1; i < n - 1; i++) if (out[i].a === out[i - 1].a) [out[i], out[i + 1]] = [out[i + 1], out[i]];
+  return out;
+}
+/* The 10 questions of a level. New things get heavier step by step, and question 4 and 8 come from earlier levels:
+   mixing old and new is what makes it stick. A checkpoint asks about every level of its chapter. */
+function levelSet(diff, idx) {
+  const lv = LEVELS[diff], l = lv[idx], N = QUESTIONS_PER_LEVEL;
+  if (l.of) return makeSet(shuffle([...shuffle(l.of), ...shuffle(l.of), ...shuffle(l.of)].slice(0, N)).map(x => x.g), N);
+  const d = DIFFS.findIndex(D => D.id === diff), at = LADDER.findIndex(x => x.d === d && x.i === idx);
+  const near = shuffle(LADDER.slice(Math.max(0, at - 10), at)), old = [...near.filter(x => x.l.topic !== l.topic), ...near.filter(x => x.l.topic === l.topic)].slice(0, 2);
+  const out = rampSet(l.g, N - old.length), texts = new Set(out.map(q => q.t));
+  old.forEach((x, i) => { const q = tryGen(x.l.g, q => !texts.has(q.t), 40); q.rev = x.l.t; texts.add(q.t); out.splice(i ? 7 : 3, 0, q); });
+  return out;
+}
+
+/* one topic only, for Practice: which difficulties have it, and a question maker */
+const topicGens = (id, d) => [...LEVELS[DIFFS[d].id].filter(l => l.topic === id).map(l => l.g), ...((TOPIC_EXTRA[id] || {})[d] || []).map(g => () => { const q = g(); q.k = id; return q; })];
+const topicDiffs = id => DIFFS.map((_, d) => d).filter(d => topicGens(id, d).length);
+const topicGen = (id, d) => { const gs = topicGens(id, d); return () => pick(gs)(); };
 
 const poolGen = d => { const lv = LEVELS[DIFFS[d].id]; return () => pick(lv).g(); };
 /* short "plain sum" questions only: used by Sprint and Bigger */

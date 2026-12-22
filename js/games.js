@@ -1,7 +1,7 @@
 'use strict';
 /* The 8 mind games. Top part = pure logic (testable), bottom part = how each game plays. */
 
-const fmtAns = q => (q.pre || '') + q.a + (q.suf || '');
+const fmtAns = q => (q.pre || '') + (q.pre === '$' && !Number.isInteger(q.a) ? q.a.toFixed(2) : q.a) + (q.suf || '');
 const qHTML = q => {
   const len = plain(q.t).length;
   const size = len <= 9 ? 'xl' : len <= 16 ? 'lg' : len <= 27 ? 'md' : 'sm';
@@ -61,7 +61,7 @@ const SEQ = [
     () => { const m = pick([2, 3]), c = pick([1, -1, 2]); return seqRec([R(2, 5)], t => t[t.length - 1] * m + c, `×${m}, then ${c > 0 ? '+' : '−'}${Math.abs(c)}`); },
     () => { const s1 = R(1, 9), k1 = R(2, 5), s2 = R(20, 40), k2 = R(3, 7); return seqOf(i => i % 2 === 0 ? s1 + k1 * (i / 2) : s2 - k2 * ((i - 1) / 2), 'two patterns take turns', 6); },
     () => { const f = R(1, 5), c = R(1, 9); return seqOf(i => (f + i) ** 2 + c, `square numbers + ${c}`); },
-    () => { const s = R(0, 8); return seqOf(i => PRIMES[s + i], 'prime numbers', 6); },
+    () => { const s = pick([0, 1, 2, 4, 5, 6, 7, 8]); return seqOf(i => PRIMES[s + i], 'prime numbers', 6); },
     () => { const d0 = R(1, 3); return seqRec([R(1, 10)], (t, n) => t[n - 1] + d0 * 2 ** (n - 1), 'the jump doubles'); },
     () => { const f = R(1, 5); return seqOf(i => (f + i) * (f + i + 1) / 2, 'the jump grows by 1', 6); },
   ],
@@ -84,7 +84,7 @@ function solve24(nums, target) {
     if (items.length === 1) return items[0].v === target ? items[0].e : null;
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j], rest = items.filter((_, k) => k !== i && k !== j);
-      const c = [[a.v + b.v, `(${a.e} + ${b.e})`], [a.v * b.v, `(${a.e} × ${b.e})`], [a.v - b.v, `(${a.e} − ${b.e})`], [b.v - a.v, `(${b.e} − ${a.e})`]];
+      const c = [[a.v + b.v, `(${a.e} + ${b.e})`], [a.v * b.v, `(${a.e} × ${b.e})`], a.v >= b.v ? [a.v - b.v, `(${a.e} − ${b.e})`] : [b.v - a.v, `(${b.e} − ${a.e})`]];      // never below zero: there is always such a way
       if (b.v !== 0 && a.v % b.v === 0) c.push([a.v / b.v, `(${a.e} ÷ ${b.e})`]);
       if (a.v !== 0 && b.v % a.v === 0) c.push([b.v / a.v, `(${b.e} ÷ ${a.e})`]);
       for (const [v, e] of c) { const r = go([...rest, { v, e }]); if (r) return r; }
@@ -369,12 +369,12 @@ const GAMES = [
       const ask = () => {
         cur = makeSeq(ctx.d, seen); seen.add(cur.terms.join());
         ctx.stage.innerHTML = `<div class="seq fit">${cur.terms.map(t => `<span>${t}</span>`).join('')}<span class="seq-q">?</span></div><div class="qcap" id="seqcap">What comes next?</div>`;
-        pad.clear(); pad.mark(null); pad.lock(false); t0 = performance.now(); hud();
+        pad.clear(); pad.mark(null); pad.lock(false); t0 = performance.now() - ctx.away; hud();
       };
       pad.onEnter = v => {
         if (v === '') return;
         pad.lock(true);
-        const ok = sameNum(v, cur.next), secs = (performance.now() - t0) / 1000;
+        const ok = sameNum(v, cur.next), secs = (performance.now() - ctx.away - t0) / 1000;
         if (ok) { right++; score += 100 + Math.round(50 * clamp(1 - secs / 20, 0, 1)); sfx('ok'); pad.mark('ok'); }
         else { sfx('bad'); pad.mark('bad'); pad.shake(); }
         const qm = $('.seq-q', ctx.stage); qm.textContent = cur.next; qm.classList.add(ok ? 'ok' : 'bad');
@@ -439,7 +439,7 @@ const GAMES = [
     id: 'target', name: 'Target 24', tag: 'Logic', color: '#4da3ff', icon: 'target', unit: 'solved',
     blurb: 'Use every number once to make the target.',
     how: ['Pick a number, a sign, then another number. They join into one.', 'Keep going until one number is left. It must be the target.', 'Stuck? Undo, or Skip to see one way to do it.'],
-    modes: ['3 numbers · small target', '4 numbers · make 24', '4 bigger numbers · make 24', '5 numbers · big target'],
+    modes: ['3 numbers, small target · 2 minutes', '4 numbers, make 24 · 3 minutes', '4 bigger numbers, make 24 · 3 minutes', '5 numbers, big target · 4 minutes'],
     start(ctx) {
       const secs = [120, 180, 180, 240][ctx.d];
       let solved = 0, skipped = 0, P = null, slots = [], hist = [], selA = null, op = null, lock = false;
@@ -454,7 +454,7 @@ const GAMES = [
           <div class="qcap">${msg || 'Pick a number, a sign, then another number.'}</div></div>`;
       };
       const restart = () => { slots = P.nums.slice(); hist = []; selA = null; op = null; lock = false; draw(); };
-      const fresh = () => { P = make24(ctx.d); restart(); };
+      const fresh = () => { P = ctx.make(() => make24(ctx.d)); restart(); };
       const setOp = o => {
         if (lock) return;
         if (selA === null) { draw('Pick a number first.'); return; }
@@ -484,6 +484,7 @@ const GAMES = [
           ctx.later(restart, 1200);
         }
       };
+      ctx.keep = { get: () => [slots, hist], set: x => { [slots, hist] = x; selA = null; op = null; draw(); } };
       ctx.acts.op = el => setOp(el.dataset.o);
       ctx.acts.undo = undo;
       ctx.acts.skip = () => {
@@ -506,11 +507,19 @@ const GAMES = [
     id: 'pyramid', name: 'Pyramid', tag: 'Logic', color: '#ff7a66', icon: 'pyramid', unit: 'solved',
     blurb: 'Each brick is the sum of the two bricks under it.',
     how: [tx('Click a brick and type its number. Tab or the arrows move on.', 'Tap a brick and type its number.'), 'It is done the moment every brick is right.', tx('Press Enter to check when all bricks are filled.', 'Tap ↵ to check when all bricks are filled.')],
-    modes: ['3 rows', '4 rows', '5 rows', '4 rows · you must think ahead'],
+    modes: ['3 rows · 3 minutes', '4 rows · 3 minutes', '5 rows · 4 minutes', '4 rows, you must think ahead · 5 minutes'],
     start(ctx) {
       const secs = [180, 180, 240, 300][ctx.d];
-      let solved = 0, P = null, vals = {}, active = -1, lock = false;
-      ctx.countdown(secs, () => ctx.end({ score: solved, answered: solved, correct: solved, stats: [['Pyramids solved', solved]] }));
+      let solved = 0, P = null, vals = {}, active = -1, hints = 0, lock = false;
+      const cd = ctx.countdown(secs, () => ctx.end({ score: solved, answered: solved, correct: solved, stats: [['Pyramids solved', solved], ['Hints', hints]] }));
+      ctx.acts.hint = () => {
+        if (lock) return;
+        const w = pyrWhy(P, vals); if (!w) return;
+        hints++; cd.add(-HINT_COST); vals[w.c] = String(P.vals[w.c]); active = w.c; sfx('pop');
+        if (allRight()) return win();
+        const e = blanks().find(c => !vals[c]); if (e !== undefined) active = e;
+        draw(); const at = c => $$('.brick', ctx.stage)[c]; tell(ctx, w.say, [at(w.c)], w.look.map(at));
+      };
       const pad = ctx.pad({ raw: true });
       const blanks = () => [...Array(P.vals.length).keys()].filter(c => !P.given.has(c));
       const draw = wrong => {
@@ -524,9 +533,9 @@ const GAMES = [
           }
           h += '</div>';
         }
-        ctx.stage.innerHTML = h + `</div><div class="qcap">${wrong ? 'The red bricks are wrong.' : 'Each brick = the two bricks under it, added.'}</div>`;
+        ctx.stage.innerHTML = h + `</div><div class="qcap">${wrong ? 'The red bricks are wrong.' : 'Each brick = the two bricks under it, added.'}</div><button class="skip" data-act="hint" tabindex="-1">${CLOCK === 'none' ? 'Show me one' : `Show me one <small>${CLOCK === 'up' ? '+' : '−'}${HINT_COST} s</small>`}</button>`;
       };
-      const fresh = () => { P = makePyramid(ctx.d); vals = {}; active = blanks()[0]; lock = false; draw(); };
+      const fresh = () => { untell(ctx); P = ctx.make(() => makePyramid(ctx.d)); vals = {}; active = blanks()[0]; lock = false; draw(); };
       const move = dir => { const b = blanks(), k = b.indexOf(active); active = b[(k + dir + b.length) % b.length]; draw(); };
       const allRight = () => blanks().every(c => vals[c] && +vals[c] === P.vals[c]);
       const win = () => {
@@ -555,6 +564,7 @@ const GAMES = [
         if (allRight()) return win();
         draw();
       };
+      ctx.keep = { get: () => vals, set: x => { vals = x; const e = blanks().find(c => !vals[c]); active = e === undefined ? blanks()[0] : e; draw(); } };
       ctx.acts.brick = el => { if (lock) return; active = +el.dataset.c; draw(); };
       ctx.keys = e => {
         if (lock) return false;
