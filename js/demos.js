@@ -51,3 +51,11 @@ Object.assign(DEMO, {
   scales: () => scaleSVG({ l: [0], r: [1], t: 1 }) + `<span class="dt">${weightIc(0, 17)} goes down:<br>it is heavier.</span>`,
 });
 const demoHTML = id => DEMO[id] ? `<div class="demo">${DEMO[id]()}</div>` : '';
+/* 3.2: the five new games */
+Object.assign(DEMO, {
+  darts: () => `<b class="dc">20</b><b class="dc">5</b><span class="dt">101 − 25<br>= <u>76</u> left</span>`,
+  make21: () => `<b class="dc">10</b><b class="dc">5</b><b class="dc good">6</b><span class="dt">10 + 5 + 6<br>= <u>21</u></span>`,
+  sumpath: () => `<b class="dc">2</b><b class="dc">4</b><b class="dc">3</b><b class="dc">5</b><b class="dc">1</b><span class="dt">make <u>15</u></span>`,
+  bridges: () => { const P = HOW.bridges.B[1]; return `<div class="brg-s">${bridgeSVG(P, P.sol)}</div><span class="dt">The 3 has<br><u>three</u> bridges.</span>`; },
+  pipes: () => { const c = (m, src) => `<div class="pipe-c wet ${src ? 'src' : ''}">${pipeSVG(m, src)}</div>`; return `<div class="pipe-r">${c(2, true)}${c(10)}${c(12)}</div><span class="dt">Water must reach<br><u>every</u> piece.</span>`; },
+});

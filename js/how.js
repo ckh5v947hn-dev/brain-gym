@@ -355,3 +355,67 @@ const HW = (() => {
     know: ['The tens of two partners add up to 90, the ones to 10. Like 37 and 63.', 'When the board is empty, a new one comes. Every pair counts for the stars.', 'A wrong pair costs 3 seconds. Tap a picked number again to let it go.', 'For 1000 it is the same idea: the hundreds make 900, the rest makes 100.'],
   };
 })();
+
+/* ==================== 3.2: Darts, Make 21, Sum Path, Bridges, Pipes ==================== */
+(() => {
+  const { Tap, tap, b, row, col, to, pickOne, yesNo } = HW;
+  /* Darts */
+  const dartPic = (left, darts, done) => `<div class="dartw"><div class="dart-l"><small>Left</small><b class="${done ? 'new' : ''}">${done ? left - dartSum(darts) : left}</b></div><div class="dart-mid">${dartBoard(darts)}<div class="dart-t">${darts.map(dartChip).join('')}</div></div></div>`;
+  HOW.darts = {
+    steps: [
+      { t: 'You start with a number. Every throw is taken away from it.', p: 'Add the darts first. Then take the sum away.', pic: got => dartPic(101, [{ s: 20, m: 1 }, { s: 5, m: 1 }], got.length) + pickOne([['76', 76], ['81', 81], ['86', 86]]), ask: 'Two darts: 20 and 5. What is left of 101?', ok: ['76'], yes: '20 + 5 = 25. Then 101 − 25 = 76.', no: 'The darts make 25 together. Take 25 away from 101.' },
+      { t: 'The thin rings count double and triple.', p: 'Outer ring: the number twice. Inner ring: three times. The chips show it.', pic: got => dartPic(201, [{ s: 20, m: 3 }, { s: 10, m: 2 }, { s: 1, m: 1 }], got.length) + pickOne([['31', 31], ['81', 81], ['91', 91]]), ask: 'How much is this throw worth?', ok: ['81'], yes: '60 + 20 + 1 = 81. So 201 − 81 = 120 is left.', no: 'Triple 20 is 60. Double 10 is 20. Then 1 more.' },
+    ],
+    know: ['You type what is left. The right number is taken by itself.', 'A round ends at exactly 0. Then a new one starts.', 'A wrong number costs 5 seconds, and you see the sum.', 'The ring in the middle counts 25, its center 50.'],
+  };
+  /* Make 21 */
+  const pile = (k, l, cls = '') => b(k, `${m21Pile(l)}<span class="m21-sum">${m21Sum(l)}</span>`, `m21-col ${cls}`);
+  const m21Pic = (card, piles) => `<div class="m21-top"><div class="m21-now"><small>Your card</small><b class="m21-card">${card}</b></div></div><div class="hr m21-l">${piles.join('')}</div>`;
+  HOW.make21 = {
+    steps: [
+      { t: 'Put each card on a pile. A pile of exactly 21 scores.', p: 'Add the card to what the pile has.', pic: got => m21Pic(6, [pile('a', got.length ? [10, 5, 6] : [10, 5], got.length ? 'made' : ''), pile('b', [9, 4])]), ask: `${Tap} the pile where the 6 makes 21.`, ok: ['a'], yes: '10 + 5 + 6 = 21. The pile is cleared and you score.', no: '9 + 4 + 6 is only 19. The other pile makes 21.' },
+      { t: 'Never go over 21.', p: 'A pile over 21 is lost, and it costs a heart.', pic: got => m21Pic(9, [pile('a', [10, 6]), pile('b', got.length ? [7, 9] : [7])]), ask: 'Where is the 9 safe?', ok: ['b'], yes: '7 + 9 = 16. Still room for a 5.', no: '10 + 6 + 9 = 25. That is over 21.' },
+      { t: 'Good to aim for: a pile of 11.', p: 'Six of the 24 cards are a 10. So a pile of 11 often becomes 21 with the next card.', pic: () => row(col(`<div class="hc m21-col">${m21Pile([5, 6])}<span class="m21-sum">11</span></div>`, 'a pile of 11'), to, col(`<div class="hc m21-col made">${m21Pile([5, 6, 10])}<span class="m21-sum">21</span></div>`, 'a 10 comes')) },
+    ],
+    know: ['You have 3 hearts and 2 minutes.', 'A card that fits nowhere can be thrown away. That costs 5 seconds.', tx('You can also press 1, 2, 3 and 4 for the piles.', 'From Medium on you add the piles in your head.'), 'On Extra Hard you do not see the next card.'],
+  };
+  /* Sum Path */
+  const SP = { n: 3, nums: [2, 5, 1, 4, 3, 6, 7, 2, 8], from: 0, to: 2, target: 15, way: [0, 3, 4, 1, 2] };
+  const spLine = got => [SP.from, ...got.map(k => +k.slice(1))];
+  const spPic = (p, keys) => `<div class="spath-t">Make <b>${SP.target}</b></div>${spathBoard(SP, p, keys ? i => (p.includes(i) ? '' : 's' + i) : null, 'mini')}<div class="qcap">Your line: <b>${spathSum(SP, p)}</b> of ${SP.target}</div>`;
+  HOW.sumpath = {
+    P: SP,
+    steps: [
+      { t: 'Draw a line from the green ring to the flag.', p: 'It goes up, down, left or right. Never across a corner, and never twice over a square.', pic: () => spPic([0, 1, 2]) },
+      { t: 'The numbers on your line must make the target.', p: 'The short way makes only 8. So take a longer way.', pic: got => spPic(spLine(got), true), ask: `${Tap} the squares one after another. Make 15.`, ok: SP.way.slice(1).map(i => 's' + i), order: true, yes: '2 + 4 + 3 + 5 + 1 = 15.',
+        no: (k, got) => { const p = spLine(got), i = +k.slice(1); return !gridNext(p[p.length - 1], 3).includes(i) ? 'The line can only go to a square next to its end.' : p.length === 1 ? '2 + 5 + 1 is only 8. Go down to the 4 first.' : 'That way the line does not make 15. Go towards the flag over the 5.'; } },
+    ],
+    know: [`${Tap} a square of your line to cut the line back to there.`, tx('You can also use the arrow keys.', 'You can also drag your finger over the squares.'), 'On Extra Hard the sum of your line is not shown.', 'A hint draws the next two squares. It costs 15 seconds.'],
+  };
+  /* Bridges */
+  const brg = (n, cells, vals, links) => { const P = { n, isl: cells.map((c, k) => ({ i: c, v: vals[k] })), pairs: bridgePairs(n, cells) }; P.sol = P.pairs.map(p => (links.find(l => (l[0] === p.a && l[1] === p.b) || (l[0] === p.b && l[1] === p.a)) || [0, 0, 0])[2]); return P; };
+  const brgPic = (P, w, cls = '') => `<div class="brg-s ${cls}">${bridgeSVG(P, w || P.pairs.map(() => 0))}</div>`;
+  const B1 = brg(3, [3, 5], [1, 1], [[0, 1, 1]]), B2 = brg(3, [0, 2, 8], [2, 3, 1], [[0, 1, 2], [1, 2, 1]]), B3 = brg(3, [0, 2, 6, 8], [2, 2, 2, 2], [[0, 1, 1], [0, 2, 1], [1, 3, 1], [2, 3, 1]]);
+  const B3no = B3.pairs.map(p => (p.flat ? 2 : 0));
+  HOW.bridges = {
+    B: [B1, B2, B3], no: B3no,
+    steps: [
+      { t: 'Join the islands with bridges.', p: 'The number says how many bridges the island gets. A bridge goes straight to the next island.', pic: () => row(col(brgPic(B1), 'before'), to, col(brgPic(B1, B1.sol, 'yes'), 'each 1 has one bridge')) },
+      { t: 'Two islands can share one bridge or two.', p: 'The 2 on the left has only one neighbor: the 3.', pic: got => brgPic(B2, got.length ? B2.sol : null, got.length ? 'yes' : '') + pickOne([['one', '1 bridge'], ['two', '2 bridges']], 'wide'), ask: 'How many bridges go from the 2 to the 3?', ok: ['two'], yes: 'Both go to the 3. The 3 needs one more, and that goes down to the 1.', no: 'With one bridge the 2 would never be full. It has no other neighbor.' },
+      { t: 'All islands must hang together.', p: 'Here every number fits. But can you walk from every island to every other?', pic: got => (got.length ? row(col(brgPic(B3, B3no, 'no'), 'two groups'), to, col(brgPic(B3, B3.sol, 'yes'), 'one group')) : brgPic(B3, B3no)) + yesNo(), ask: 'Is this solved?', ok: ['no'], yes: 'Right. The top pair and the bottom pair do not touch. One ring joins them all.', no: 'Look again. From the top islands no bridge leads to the bottom ones.' },
+    ],
+    know: [`${Tap} between two islands: one bridge, then two, then none.`, 'Bridges must not cross each other.', 'A full island turns green. One with too many turns red.', 'A hint builds one bridge and says why. It costs 15 seconds.'],
+  };
+  /* Pipes */
+  const pc = (m, o = {}) => `<${o.k ? `button data-act="h" data-h="${o.k}" tabindex="-1"` : 'div'} class="pipe-c ${o.wet ? 'wet' : ''} ${o.src ? 'src' : ''}">${pipeSVG(m, !!o.src)}</${o.k ? 'button' : 'div'}>`;
+  const PB = { n: 3, sol: [6, 8, 4, 5, 4, 5, 3, 11, 9], src: 4 };
+  const pbPic = done => { const m = PB.sol.map((v, i) => (i || done ? v : 0)), wet = pipeWet(3, m, PB.src); return `<div class="pipe-b mini" style="--n:3">${m.map((v, i) => (!i && !done ? '<div class="pipe-c ask">?</div>' : pc(v, { wet: wet.has(i), src: i === PB.src }))).join('')}</div>`; };
+  HOW.pipes = {
+    P: PB,
+    steps: [
+      { t: 'Water comes from the tap. It runs where two pipes meet.', p: 'Blue pieces have water. Gray pieces are dry.', pic: got => `<div class="pipe-r">${pc(2, { src: true, wet: true })}${pc(10, { k: 'p1', wet: true })}${pc(got.length ? 8 : 4, { k: 'p2', wet: got.length > 0 })}</div>`, ask: `${Tap} the gray piece to turn it.`, ok: ['p2'], yes: 'Now the pipes meet and the water runs through.', no: 'That one has water already. Turn the gray one.' },
+      { t: 'Every piece must get water. No pipe may end at a wall.', p: 'So a piece at the wall has only few ways to lie. Start there.', pic: got => pbPic(got.length > 0) + `<div class="ho">${[['ru', 3], ['rd', 6], ['ld', 12], ['lu', 9]].map(([k, m]) => b(k, `<span class="pipe-c">${pipeSVG(m, false)}</span>`, 'ho1 pipe-o')).join('')}</div>`, ask: 'Which way does the corner piece lie?', ok: ['rd'], yes: 'Right and down are the only sides without a wall. Now every piece has water.', no: 'That way a pipe points at the wall. In this corner the walls are up and left.' },
+    ],
+    know: [`${Tap} a piece to turn it a quarter.`, 'The board is solved when every piece is blue.', 'The piece with the round tap is where the water starts.', 'A hint turns one piece the right way and pins it. It costs 15 seconds.'],
+  };
+})();

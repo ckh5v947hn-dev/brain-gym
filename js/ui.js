@@ -801,7 +801,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.1</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.2</p>
     </div>`;
     } else if (view === 'look') {
       const stars = Store.stars(), cur = Look.cur(), nx = Look.next();

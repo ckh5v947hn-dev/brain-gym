@@ -339,7 +339,7 @@ Screens.games = () => {
   const tried = GAMES.filter(g => Store.game(g.id).plays).length;
   const draw = () => {
     const y = UI.root.scrollTop, favs = cat === 'all' ? favGames() : [], shelves = CATS.filter(c => cat === 'all' || c.id === cat), day = Workout.game(), on = GAMES.filter(g => cat === 'all' || g.cat === cat), out = on.filter(g => isOut(g.id)), left = Find.left().length;
-    const fresh = cat === 'all' ? NEW_GAMES.map(id => GAMES.find(g => g.id === id)).filter(g => g && !Store.game(g.id).plays && !isOut(g.id)) : [];
+    const fresh = cat === 'all' ? JUST_ADDED.map(id => GAMES.find(g => g.id === id)).filter(g => g && !Store.game(g.id).plays && !isOut(g.id)) : [];
     rest = `${cat === 'all' && left && !Find.begun() ? findCard() : ''}
       ${cat === 'all' ? pairCard() : ''}
       ${fresh.length ? `<h2 class="sec"><span class="new-h">Just added</span> <small>${fresh.length} new game${fresh.length === 1 ? '' : 's'} to try</small>${fresh.length > 4 ? `<button class="sec-all" data-act="gnew">See all ${icon('right', 14)}</button>` : ''}</h2>${gameCards(fresh.slice(0, 4))}` : ''}
@@ -362,7 +362,7 @@ Screens.games = () => {
   return {
     acts: { gclear: () => { const had = !!q; q = ''; const b = $('#gq'); b.value = ''; b.parentNode.classList.remove('has'); $('#glist').innerHTML = rest; if (had && !TOUCH) b.focus(); },
       /* all the new games on one page */
-      gnew: () => { const l = NEW_GAMES.map(id => GAMES.find(g => g.id === id)).filter(g => g && !isOut(g.id)); q = ''; $('#gq').value = ''; $('.gfind').classList.remove('has'); $('#glist').innerHTML = `<h2 class="sec"><span class="new-h">Just added</span> <small>${l.length} new games</small><button class="sec-all" data-act="gclear">${icon('left', 14)} All games</button></h2>${gameCards(l, { [Workout.game().id]: 'Today' })}`; UI.root.scrollTop = 0; sfx('key'); }, cat: el => { q = ''; cat = el.dataset.id; Store.data.last.cat = cat; sfx('key'); UI.root.scrollTop = 0; draw(); }, any },
+      gnew: () => { const l = JUST_ADDED.map(id => GAMES.find(g => g.id === id)).filter(g => g && !isOut(g.id)); q = ''; $('#gq').value = ''; $('.gfind').classList.remove('has'); $('#glist').innerHTML = `<h2 class="sec"><span class="new-h">Just added</span> <small>${l.length} new games</small><button class="sec-all" data-act="gclear">${icon('left', 14)} All games</button></h2>${gameCards(l, { [Workout.game().id]: 'Today' })}`; UI.root.scrollTop = 0; sfx('key'); }, cat: el => { q = ''; cat = el.dataset.id; Store.data.last.cat = cat; sfx('key'); UI.root.scrollTop = 0; draw(); }, any },
     onKey: e => {
       if (e.key === '/') { const b = $('#gq'); if (b) { b.focus(); b.select(); } return true; }
       if (e.key === 'Enter' && q) { const l = hits(); if (l.length) go('game', l[0].id); return true; }

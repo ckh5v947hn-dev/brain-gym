@@ -357,6 +357,10 @@ const IC = {
   dumbbell: '<path d="M6.5 6v12"/><path d="M17.5 6v12"/><path d="M3 9v6"/><path d="M21 9v6"/><path d="M6.5 12h11"/>',
   pause: '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>',
   unlock: '<rect width="16" height="10" x="4" y="11" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>',
+  dart: '<circle cx="10.5" cy="13.5" r="8"/><circle cx="10.5" cy="13.5" r="3.6"/><path d="M10.5 13.5 20 4M17 3.5v3.5h3.5"/>',
+  bridge: '<path d="M2 17.5h20M5 17.5V8M19 17.5V8M5 9c3.5 5 10.500 5 14 0M9.500 12.300v5.200M14.500 12.300v5.200"/>',
+  pipe: '<path d="M3 7.500h6.500a5 5 0 0 1 5 5V21M3 4v7M11 21h7"/><path d="M19 5.500c1.300 1.600 2 2.600 2 3.500a2 2 0 0 1-4 0c0-.900.700-1.900 2-3.500z"/>',
+  steppath: '<path d="M5.500 7.500v5h6.500v5h4"/><circle cx="5.500" cy="5" r="2.300"/><circle cx="18.500" cy="17.500" r="2.300"/>',
 };
 const icon = (name, size = 20, fill = false) =>
   `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${fill ? 1.2 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[name] || ''}</svg>`;

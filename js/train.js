@@ -164,6 +164,7 @@ const Badges = {
       spotTop: typeof Spot === 'undefined' ? 0 : Math.max(Spot.best(0), Spot.best(1), Spot.best(2)), spots: typeof Spot === 'undefined' ? 0 : Spot.found(),
       mine: typeof Mine === 'undefined' ? 0 : Mine.count(), rating: typeof Rate === 'undefined' || !Rate.ready() ? 0 : Rate.top(),
       newGames: typeof NEW_GAMES === 'undefined' ? 0 : NEW_GAMES.filter(id => (s.games[id] || {}).plays > 0).length,
+      fiveGames: typeof FIVE_GAMES === 'undefined' ? 0 : FIVE_GAMES.filter(id => (s.games[id] || {}).plays > 0).length,
       rain: Math.max(0, ...((s.games.rain || {}).best || [])),
     };
   },
@@ -243,6 +244,7 @@ const Badges = {
     { id: 'rate12',  name: 'Quick mind',      desc: 'Reach a mind rating of 1200', icon: 'bolt',   color: '#8f7bff', k: 'rating',   n: 1200 },
     { id: 'newall',  name: 'Early bird',      desc: 'Try all 13 new games',      icon: 'star',     color: '#ffd166', k: 'newGames', n: 13 },
     { id: 'rain20',  name: 'Rainmaker',       desc: 'Catch 20 in Number Rain',   icon: 'drop',     color: '#6ea8ff', k: 'rain',     n: 20 },
+    { id: 'five',    name: 'High five',       desc: 'Try Darts, Make 21, Sum Path, Bridges and Pipes', icon: 'dart', color: '#ff6b5e', k: 'fiveGames', n: 5 },
   ],
   /* every badge with how far along it is */
   all() {
