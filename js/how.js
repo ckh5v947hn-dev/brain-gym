@@ -245,4 +245,113 @@ const HW = (() => {
     ],
     know: [tx('You can also press the arrow keys.', 'You can also swipe that way.'), 'On Extra Hard, yellow means one turn to the right.', 'A wrong answer costs 2 seconds.'],
   };
+  /* the three games of version 3.0 */
+  HOW.odd = {
+    steps: [
+      { t: 'Three numbers have something in common. One does not.', p: 'Look: are they even or odd?', pic: () => pickOne([['4', 4], ['10', 10], ['7', 7], ['16', 16]]), ask: `${Tap} the number that does not fit.`, ok: ['7'], yes: '4, 10 and 16 are even. 7 is odd.', no: 'Three of them are even. Which one is odd?' },
+      { t: 'Often it is a times table.', p: 'Three of these are in the same table.', pic: () => pickOne([['21', 21], ['35', 35], ['40', 40], ['14', 14]]), ask: `${Tap} the number that does not fit.`, ok: ['40'], yes: '14, 21 and 35 are in the 7 times table. 40 is not.', no: '14 is 2 × 7. Which others are in the 7 times table?' },
+    ],
+    know: ['Later come last digits, square numbers, primes and digit sums.', 'There is always just one answer.', 'A wrong answer costs 4 seconds.'],
+  };
+  const deal = (k, n, thing, p, got, each) => b(k, `${n} ${thing}<small>${p}${got.length ? ` · ${each} each` : ''}</small>`);
+  HOW.deal = {
+    steps: [
+      { t: 'Two offers. Which one is cheaper for one piece?', p: 'Divide the price by the number of pieces.', pic: got => `<div class="hcmp hdeal">${deal('a', 2, 'pens', '$6', got, '$3')}<span>or</span>${deal('b', 3, 'pens', '$12', got, '$4')}</div>`, ask: `${Tap} the better deal.`, ok: ['a'], yes: '$6 ÷ 2 is $3 each. $12 ÷ 3 is $4 each.', no: 'One pen costs $3 there, and $4 here.' },
+      { t: 'The big pack is not always cheaper.', p: 'Or make the packs the same size: 2 packs of 3 are 6 eggs for $8.', pic: got => `<div class="hcmp hdeal">${deal('a', 3, 'eggs', '$4', got, '$1.33')}<span>or</span>${deal('b', 6, 'eggs', '$9', got, '$1.50')}</div>`, ask: `${Tap} the better deal.`, ok: ['a'], yes: 'Two small packs are 6 eggs for $8. That beats $9.', no: 'Two of the small packs give 6 eggs for $8.' },
+    ],
+    know: [tx('You can also press ← and → on the keyboard.', 'Tap the left or the right offer.'), 'It is the same in a real shop. Look at the price for one.', 'A wrong pick costs 4 seconds.'],
+  };
+  HOW.machine = {
+    steps: [
+      { t: 'A number goes in, another comes out.', p: 'The machine always does the same thing. Here it adds 4.', pic: got => machineHTML([[2, 6], [5, 9], [7, 11]], 10, got.length ? got[0] : '?') + pickOne([['13', 13], ['14', 14], ['15', 15]]), ask: 'What comes out when 10 goes in?', ok: ['14'], yes: 'It adds 4 every time: 10 + 4 = 14.', no: '2 became 6 and 5 became 9. That is 4 more each time.' },
+      { t: 'Some machines do two things.', p: 'Look how fast the numbers grow: 1 more in, 3 more out. So it is × 3, and then a bit more.', pic: got => machineHTML([[2, 7], [3, 10], [5, 16]], 4, got.length ? got[0] : '?') + pickOne([['12', 12], ['13', 13], ['14', 14]]), ask: 'What comes out when 4 goes in?', ok: ['13'], yes: 'It does × 3, then + 1: 4 × 3 + 1 = 13.', no: 'It does × 3, then + 1. Try it with 2: 2 × 3 + 1 = 7.' },
+    ],
+    know: ['First look at how much the output grows when the input grows by 1.', 'On Hard, some machines multiply the number by itself.', 'A wrong answer costs 5 seconds.'],
+  };
+  const chg = (bill, pay) => `<div class="chg"><div><small>The bill</small><b>${bill}</b></div><i>${icon('right', 20)}</i><div class="pay"><small>You pay with</small><b>${pay}</b></div></div>`;
+  HOW.change = {
+    steps: [
+      { t: 'You pay. How much do you get back?', p: 'Do not take away. Count up from the bill to what you paid.', pic: () => chg('$7', '$10') + pickOne([[2, '$2'], [3, '$3'], [4, '$4']]), ask: `${Tap} the right change.`, ok: ['3'], yes: 'From 7 up to 10 is 3. You get $3 back.', no: 'Count up from 7: 8, 9, 10. That is $3.' },
+      { t: 'With cents: first fill up to the next dollar.', p: '$13.65 needs 35 cents to make $14. From $14 to $20 is $6 more.', pic: () => chg('$13.65', '$20') + pickOne([[635, '$6.35'], [735, '$7.35'], [645, '$6.45']]), ask: `${Tap} the right change.`, ok: ['635'], yes: '35 cents and $6 make $6.35.', no: 'First 35 cents up to $14. Then $6 up to $20. Together $6.35.' },
+    ],
+    know: ['The most common slip is one dollar too much: $20 − $13.65 is not $7.35.', 'On Extra Hard you pay with $50 or $100 and every cent counts.', 'A wrong answer costs 4 seconds.'],
+  };
+  const clk = (t, j) => `<div class="clk"><b>${t}</b><span>${j}</span></div>`;
+  HOW.clock = {
+    steps: [
+      { t: 'What time is it later?', p: 'Add the hours first. Then the minutes.', pic: () => clk('9:30', '+ 2 h 30 min') + pickOne([[1, '11:30'], [2, '12:00'], [3, '12:30']]), ask: `${Tap} the right time.`, ok: ['2'], yes: '9:30 + 2 h = 11:30. Then 30 min more: 12:00.', no: '9:30 + 2 h = 11:30. Then 30 min more makes 12:00.' },
+      { t: 'When the minutes go over the hour, stop at the full hour.', p: 'From 7:45 it is 15 min to 8:00. Of the 40 min, 25 are left.', pic: () => clk('7:45', '+ 40 min') + pickOne([[1, '8:15'], [2, '8:25'], [3, '8:35']]), ask: `${Tap} the right time.`, ok: ['2'], yes: '15 min to 8:00, then 25 more: 8:25.', no: '15 min makes 8:00. Then 25 min are left: 8:25.' },
+    ],
+    know: ['An hour has 60 minutes, not 100. That is what makes it tricky.', 'The times use the 24 hour clock: 15:00 is 3 in the afternoon.', 'On Extra Hard you are also asked how long it is from one time to another.'],
+  };
+  const turn = (from, list) => `<div class="trn"><span class="trn-s">You face <b>${from}</b></span>${list.map(t => `<span class="trn-t">${icon(WAY_TURNS[t][2], 17)}${WAY_TURNS[t][1]}</span>`).join('')}</div>`;
+  HOW.way = {
+    steps: [
+      { t: 'You face North and turn. Where do you face now?', p: 'Think of a map: North is up, East is right, South is down, West is left.', pic: () => turn('North', ['r']) + pickOne([['w', 'West'], ['e', 'East'], ['s', 'South']]), ask: `${Tap} where you face after the turn.`, ok: ['e'], yes: 'Right of North is East.', no: 'North is up on the map. One turn to the right is East.' },
+      { t: 'Do the turns one after another.', p: 'Turn around means: now you look the other way.', pic: () => turn('North', ['b', 'r']) + pickOne([['w', 'West'], ['e', 'East'], ['s', 'South']]), ask: `${Tap} where you face at the end.`, ok: ['w'], yes: 'North, then East, then the other way: West.', no: 'Right of North is East. Turn around: West.' },
+    ],
+    know: ['Right and then left takes you back to where you looked before.', 'Careful when you face South: your right is then West.', 'On the keyboard: the arrow keys. Up is North.'],
+  };
+  HOW.balance = {
+    steps: [
+      { t: 'The shapes have weights. A triangle weighs as much as two circles.', p: 'The line at the top tells you what you know.', pic: () => balFacts([['t', ['c', 'c']]]) + balHTML(['t'], ['c']) + pickOne([['l', 'Left'], ['m', 'Same'], ['r', 'Right']]), ask: `Which side is heavier? ${Tap} it.`, ok: ['l'], yes: 'A triangle is two circles. Two circles are more than one.', no: 'The triangle on the left weighs as much as two circles. On the right is only one.' },
+      { t: 'Count both sides in circles.', p: 'Left: a triangle and a circle. That is 2 + 1 = 3 circles.', pic: () => balFacts([['t', ['c', 'c']]]) + balHTML(['t', 'c'], ['c', 'c', 'c']) + pickOne([['l', 'Left'], ['m', 'Same'], ['r', 'Right']]), ask: `Which side is heavier? ${Tap} it.`, ok: ['m'], yes: '3 circles on each side. The scales stay level.', no: 'Left is 2 + 1 = 3 circles. Right is 3 circles too.' },
+    ],
+    know: ['Tip: take away what lies on both sides. Then compare the rest.', 'From Hard on there are squares, and what a square weighs is given in triangles.', 'A wrong answer costs 4 seconds.'],
+  };
+  const rule = t => `<div class="rain-rule">${t}</div>`;
+  HOW.rain = {
+    steps: [
+      { t: 'Numbers fall down. Tap the ones that fit the rule.', p: 'The rule stands at the top.', pic: () => rule('Tap what is <b>even</b>') + pickOne([[7, '7'], [12, '12'], [9, '9']]), ask: `${Tap} the number that fits.`, ok: ['12'], yes: '12 is even. 7 and 9 are odd: let them fall.', no: 'Even numbers end in 0, 2, 4, 6 or 8.' },
+      { t: 'Let the others fall. A wrong tap costs a heart.', p: 'A right number that reaches the ground costs a heart too.', pic: () => rule('Tap what is <b>in the 5 times table</b>') + pickOne([[21, '21'], [34, '34'], [35, '35']]), ask: `${Tap} the number that fits.`, ok: ['35'], yes: '35 is 5 × 7. The other two are not in the table.', no: 'Numbers in the 5 times table end in 0 or 5.' },
+    ],
+    know: ['You have 3 hearts and 90 seconds. It slowly gets faster.', 'The rule changes when the sky is empty. Watch the top line.', 'From Hard on, small sums fall. Tap the ones that make the number.', 'On the keyboard: 1, 2, 3 and 4 tap the lowest number of each column.'],
+  };
+  const shopDemo = [{ n: 'milk', p: 3 }, { n: 'eggs', p: 5 }, { n: 'tea', p: 2 }];
+  HOW.shop = {
+    steps: [
+      { t: 'You see a list with prices. Remember them.', p: 'After a few seconds the prices hide by themselves.', pic: () => shopPaper(shopDemo, 'List 1 of 4', true) + pickOne([['milk', 'Milk'], ['eggs', 'Eggs'], ['tea', 'Tea']]), ask: `${Tap} the thing that costs the most.`, ok: ['eggs'], yes: 'Eggs, $5. Finding the biggest and the smallest price helps you remember the list.', no: 'Look at the prices on the right: $3, $5 and $2.' },
+      { t: 'Now answer from memory.', p: 'Milk, eggs, tea. What was next to the eggs?', pic: () => shopPaper(shopDemo, 'List 1 of 4', false) + `<div class="shop-q">What did the eggs cost?</div>` + pickOne([['2', '$2'], ['3', '$3'], ['5', '$5']]), ask: `${Tap} the price of the eggs.`, ok: ['5'], yes: 'Right, $5. After a mistake the game shows you the price again.', no: 'It was milk $3, eggs $5, tea $2.' },
+    ],
+    know: ['One round is 4 lists with 3 questions each. The questions have no clock.', 'A tip: say the list in your head like a little song. "Milk three, eggs five, tea two."', 'From Medium on you add prices. From Hard on you also work out the change.', 'On the keyboard: 1 to 4 pick an answer, Enter hides the prices early.'],
+  };
+  const dc = l => `<div class="dice still">${l.map(([v, red]) => dieHTML({ v, red })).join('')}</div>`;
+  HOW.dice = {
+    steps: [
+      { t: 'Add the dots of all dice.', p: 'In the game the dots hide after about two seconds. So look first, then add.', pic: () => dc([[4], [2], [5]]) + pickOne([['10', '10'], ['11', '11'], ['12', '12']]), ask: `${Tap} the total.`, ok: ['11'], yes: '4 + 2 + 5 = 11.', no: 'Count the dots: 4, 2 and 5.' },
+      { t: 'From Hard on: red dice are taken away.', p: 'Add the white dice first. Then take the red one away.', pic: () => dc([[6], [3], [2, 1]]) + pickOne([['7', '7'], ['9', '9'], ['11', '11']]), ask: `${Tap} the total.`, ok: ['7'], yes: '6 + 3 = 9. Take away the red 2: that makes 7.', no: 'White: 6 + 3 = 9. Now take the red 2 away.' },
+    ],
+    know: ['A tip: look for two dice that make 10, or for the same number twice.', 'You can answer while the dots still show. Fast eyes win time.', 'A wrong answer costs 3 seconds, and the dots come back so you can check.', 'On the keyboard: 1 to 4 pick an answer.'],
+  };
+  const nl = (q, marks) => `<div class="nlw still"><div class="nl-q">${q.t}</div>${nlineBar(q, marks.map(([l, at]) => `<i class="nl-m let" style="left:${at}%"><b>${l}</b></i>`).join(''))}</div>`;
+  HOW.nline = {
+    steps: [
+      { t: 'Where on the line is the number?', p: 'The line goes from 0 to 100. The middle is 50.', pic: () => nl({ t: '75', ends: ['0', '100'], mid: '50', ticks: 10 }, [['A', 30], ['B', 55], ['C', 75]]) + pickOne([['a', 'A'], ['b', 'B'], ['c', 'C']]), ask: `${Tap} the letter that stands at 75.`, ok: ['c'], yes: '75 is halfway between 50 and 100. In the game you tap the line itself.', no: '75 is more than 50, and halfway to 100.' },
+      { t: 'Find the middle first. Then halve again.', p: 'This line goes from 0 to 1000.', pic: () => nl({ t: '250', ends: ['0', '1000'], mid: '500', ticks: 10 }, [['A', 25], ['B', 40], ['C', 65]]) + pickOne([['a', 'A'], ['b', 'B'], ['c', 'C']]), ask: `${Tap} the letter that stands at 250.`, ok: ['a'], yes: 'The middle is 500. Half of that is 250.', no: '250 is half of 500: halfway between the start and the middle.' },
+    ],
+    know: ['You do not have to hit it exactly. After your tap, the green part shows what counts.', 'A miss costs 3 seconds.', 'On Hard the numbers are fractions, decimals and percent on a line from 0 to 1.', 'On the keyboard: the arrow keys move a marker, Enter sets it.'],
+  };
+  const cw = (l, r = 5) => crowdHTML({ r, dots: l.map(([x, y, c]) => ({ x, y, c: c || 0 })) }, true);
+  HOW.crowd = {
+    steps: [
+      { t: 'Dots show for a moment. About how many are there?', p: 'In the game they hide after about two seconds. That is too short to count them one by one. Look at the whole cloud and guess.',
+        pic: () => cw([[22, 20], [48, 34], [30, 62], [62, 84], [78, 22], [96, 58], [118, 30], [124, 88], [146, 60], [160, 22], [178, 80], [182, 44]]) + pickOne([['5', 'About 5'], ['12', 'About 12'], ['30', 'About 30']]),
+        ask: `${Tap} the best guess.`, ok: ['12'], yes: 'Right, there are 12. You do not have to be exact: the answers are far apart.', no: 'Look again. 5 would be only a handful, and 30 would fill the box.' },
+      { t: 'A trick: count a small group, then see how often it fits.', p: 'Here four dots stand close together on the left. About three such groups fit into the cloud.',
+        pic: () => cw([[20, 22], [38, 30], [24, 46], [42, 52], [84, 20], [104, 34], [88, 58], [110, 70], [150, 28], [172, 40], [156, 66], [178, 84]]) + pickOne([['4', '4'], ['12', '12'], ['24', '24']]),
+        ask: `${Tap} how many dots there are in all.`, ok: ['12'], yes: 'Three groups of 4 make 12. That is much faster than counting.', no: 'One group has 4 dots. There are three groups like it.' },
+      { t: 'From Hard on: only the yellow dots count.', p: 'The blue ones are only there to distract you. Let your eyes pick out the yellow.',
+        pic: () => cw([[22, 22], [50, 40, 1], [30, 70], [70, 86, 1], [80, 24, 1], [98, 56], [120, 28], [126, 86, 1], [148, 58, 1], [162, 22], [178, 82], [184, 46, 1]]) + pickOne([['6', '6'], ['9', '9'], ['12', '12']]),
+        ask: `${Tap} how many yellow dots there are.`, ok: ['6'], yes: 'Right: 6 yellow ones. The 6 blue ones do not count.', no: '12 is all of them. Only half are yellow.' },
+    ],
+    know: ['You can answer while the dots still show. Fast eyes win time.', 'A wrong answer costs 3 seconds, and the dots come back so you can check.', 'It gets easier with practice: your eyes learn what 10, 20 and 40 look like.', 'On the keyboard: 1 to 4 pick an answer.'],
+  };
+  const mt = (v, t) => `<div class="mates still"><span class="mate on"><b>${v}</b></span><span class="mate-plus">+ ? = ${t}</span></div>`;
+  HOW.partner = {
+    steps: [
+      { t: 'Tap two numbers that make the target together.', p: 'Here the target is 100, and 35 is picked already. Which number is its partner?', pic: () => mt(35, 100) + pickOne([['55', '55'], ['65', '65'], ['75', '75']]), ask: `${Tap} the partner of 35.`, ok: ['65'], yes: '35 + 65 = 100. In the game both tiles go away.', no: 'Add it up: the two must make exactly 100.' },
+      { t: 'A fast way: first to the next ten, then to 100.', p: 'From 37 it is 3 to 40. From 40 it is 60 to 100. So the partner is 3 + 60.', pic: () => mt(37, 100) + pickOne([['53', '53'], ['63', '63'], ['73', '73']]), ask: `${Tap} the partner of 37.`, ok: ['63'], yes: 'Right: 37 + 3 = 40, and 40 + 60 = 100.', no: 'Careful: 30 + 70 is 100 already. The ones make the last ten, so the tens only add up to 90.' },
+    ],
+    know: ['The tens of two partners add up to 90, the ones to 10. Like 37 and 63.', 'When the board is empty, a new one comes. Every pair counts for the stars.', 'A wrong pair costs 3 seconds. Tap a picked number again to let it go.', 'For 1000 it is the same idea: the hundreds make 900, the rest makes 100.'],
+  };
 })();

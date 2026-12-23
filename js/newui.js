@@ -58,12 +58,14 @@ Screens.ask = (arg = {}) => {
       <div class="ht-s">${w.plain ? '' : stepsHTML(w.steps)}</div>
       ${w.small ? '<div class="ask-sm">Best of all: know this one by heart.</div>' : ''}
       ${second ? `<button class="ask-o" data-act="a-other">${icon('fork', 15)}<span>${w.second ? 'Back to the easiest way' : 'Show another way'}</span></button>` : ''}
+      ${See.sum2(x) ? `<button class="ask-o" data-act="a-see">${icon('eye', 15)}<span>See it as a picture</span></button>` : ''}
       ${T ? `<button class="ask-t" data-act="a-trick">${icon('bulb', 16)}<span>This is the trick <b>${T.name}</b></span><i>${trickLearned(T.id) ? `${icon('check', 13)} You know it` : `Learn it ${icon('right', 14)}`}</i></button>` : ''}
       ${btns(x, w, say ? 'Another like it' : 'Try one like it')}</div>`;
     S.acts['a-try'] = () => tryOne(x, first);
     S.acts['a-with'] = () => together(x, w, first);
     S.acts['a-other'] = () => { sfx('key'); show(x, null, !w.second); };
     S.acts['a-new'] = () => type();
+    S.acts['a-see'] = () => go('see', { s: x.s, back: Object.assign(() => go('ask', { s: x.s, back: arg.back }), { label: 'Your sum' }) });
     S.acts['a-trick'] = () => go('trick', { id: w.id, back: Object.assign(() => go('ask', { s: x.s, back: arg.back }), { label: 'Your sum' }) });
     S.keys = e => { if (e.key === 'Enter') { tryOne(x, first); return true; } if (/^[0-9]$/.test(e.key)) { type(e.key); return true; } return false; };
   };

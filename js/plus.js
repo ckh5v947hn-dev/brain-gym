@@ -179,7 +179,7 @@ const Pace = {
 
 /* what is learned from one answer. o: { round, again } for the times tables, look = the player looked at a hidden sum again.
    The time of those says something else: a round of the map asks the hard ones only */
-const learnFrom = (q, ok, secs, o = {}) => { Tables.note(q, ok, secs, o); if (ok && !o.look && !o.round) Pace.note(q, secs); };
+const learnFrom = (q, ok, secs, o = {}) => { Tables.note(q, ok, secs, o); if (!o.look) Rate.take(q, ok, secs); if (ok && !o.look && !o.round) Pace.note(q, secs); };
 
 /* ---------- favorite games, and games that are not for you ---------- */
 /* marks that go up by one with every tap (odd = on), so they stay the same on all devices */

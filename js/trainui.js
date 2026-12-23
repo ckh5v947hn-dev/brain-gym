@@ -224,7 +224,7 @@ Screens.practice = arg => {
     const y = $('#app') ? $('#app').scrollTop : 0;
     UI.root.innerHTML = `<div class="page">${topbar('')}
       <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Practice</h1><span>No stars, just training.</span></div></div>
-      ${tablesCard()}${aboutCard()}
+      ${tablesCard()}${aboutCard()}${spotCard()}
       <h2 class="sec">Or one topic</h2>
       <div class="topics">${list.map(t => {
         const s = Store.data.topics[t.id], a = s ? s.a : 0;
@@ -262,7 +262,7 @@ Screens.tricks = tab => {
   UI.root.innerHTML = `<div class="page">${topbar('')}
     <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Tricks</h1><span>${n + Think.learned() + Memo.learned()} learned so far</span></div></div>
     ${trickTabs()}
-    ${trickTab === 'think' ? thinkList() : trickTab === 'memo' ? memoList() : `<p class="lt-p">${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</p>${askCard()}${waysCard()}${mathTricks(next)}`}
+    ${trickTab === 'think' ? thinkList() : trickTab === 'memo' ? memoList() : `<p class="lt-p">${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</p>${askCard()}${mineCard()}${waysCard()}${mathTricks(next)}`}
   </div>`;
   return { onKey: e => {
     if (e.key === 'Escape') { go('home'); return true; }
@@ -297,13 +297,14 @@ Screens.trick = ({ id, back }) => {
       </div>
       <p class="ex-more">${T.more}</p>
       <p class="ex-why">${icon('bulb', 14)} Why it works: ${T.why}</p>
+      ${See.has(id) ? `<button class="see-link" data-act="see">${icon('eye', 16)} See why it works${Store.markOf('sw:' + id) ? ` <i>${icon('check', 12)} seen</i>` : ''}</button>` : ''}
       <p class="ex-when">${icon('fork', 14)} Use it when ${T.when}.</p>
       <div class="lbtns"><button class="btn primary big" data-act="${two[0][1]}">${two[0][0]} ${kbd('Enter')}</button><button class="btn ghost big" data-act="${two[1][1]}">${two[1][0]}</button></div>
       <div class="best-line">${ok ? 'You know this one.' : first ? 'First together, step by step. Then on your own.' : `${TRICK_N} questions. Get ${TRICK_PASS} right and the trick is yours.`}</div>
     </div>
   </div>`;
   const hop = k => { if (!back && TRICKS[i + k]) go('trick', { id: TRICKS[i + k].id }); };
-  const acts = { leave, start: () => go('drill', { kind: 'trick', id, back }), with: () => go('solve', { id, back }), prev: () => hop(-1), next: () => hop(1) };
+  const acts = { leave, see: () => go('see', { id, back: Object.assign(() => go('trick', { id, back }), { label: T.name }) }), start: () => go('drill', { kind: 'trick', id, back }), with: () => go('solve', { id, back }), prev: () => hop(-1), next: () => hop(1) };
   return {
     acts,
     onKey: e => {
@@ -319,25 +320,44 @@ Screens.trick = ({ id, back }) => {
 /* ---------- all games ---------- */
 Screens.games = () => {
   let cat = Store.data.last.cat || 'all';
+  let q = '', rest = '';                                    // what stands in the search box, and the list without a search
+  /* every word must be in the name, the kind or the short text; a name that starts with it comes first */
+  const hits = () => {
+    const w = q.toLowerCase().split(/\s+/).filter(Boolean), rank = g => { const n = g.name.toLowerCase(), x = q.toLowerCase(); return n.startsWith(x) ? 0 : n.includes(x) ? 1 : 2; };
+    return GAMES.filter(g => { const t = (g.name + ' ' + g.tag + ' ' + (CATS.find(c => c.id === g.cat) || { name: '' }).name + ' ' + g.blurb).toLowerCase(); return w.every(x => t.includes(x)); }).sort((a, b) => rank(a) - rank(b));
+  };
+  const found = () => { const l = hits(); return l.length ? `<h2 class="sec"><span>${l.length} game${l.length === 1 ? '' : 's'}</span> <small>found${TOUCH || !l.length ? '' : ` · ${kbd('Enter')} opens ${l[0].name}`}</small></h2>${gameCards(l, { [Workout.game().id]: 'Today' })}` : `<p class="gnone">No game like that. Try another word, like <b>memory</b> or <b>dice</b>.</p>`; };
   const tried = GAMES.filter(g => Store.game(g.id).plays).length;
   const draw = () => {
     const y = UI.root.scrollTop, favs = cat === 'all' ? favGames() : [], shelves = CATS.filter(c => cat === 'all' || c.id === cat), day = Workout.game(), on = GAMES.filter(g => cat === 'all' || g.cat === cat), out = on.filter(g => isOut(g.id)), left = Find.left().length;
-    UI.root.innerHTML = `<div class="page">${topbar('games')}
-      <div class="sub-head games-h"><div><h1>Mind games</h1><span>${tried ? `${icon('star', 13, true)} ${allGameStars()} of ${GAMES.length * 12} stars · ${tried === GAMES.length ? 'all tried' : `${tried} of ${GAMES.length} tried`}` : `${GAMES.length} games, each in 4 difficulties.`}</span></div><button class="btn ghost" data-act="any">${icon('spin', 16)} Surprise me</button></div>
-      <div class="cats">${[{ id: 'all', name: 'All', color: '#f3f4fb' }, ...CATS].map(c => `<button class="${c.id === cat ? 'on' : ''}" data-act="cat" data-id="${c.id}" style="--acc:${c.color}">${c.name} <i>${c.id === 'all' ? GAMES.length : GAMES.filter(g => g.cat === c.id).length}</i></button>`).join('')}</div>
-      ${cat === 'all' && left && !Find.begun() ? findCard() : ''}
+    const fresh = cat === 'all' ? NEW_GAMES.map(id => GAMES.find(g => g.id === id)).filter(g => g && !Store.game(g.id).plays && !isOut(g.id)) : [];
+    rest = `${cat === 'all' && left && !Find.begun() ? findCard() : ''}
+      ${cat === 'all' ? pairCard() : ''}
+      ${fresh.length ? `<h2 class="sec"><span class="new-h">Just added</span> <small>${fresh.length} new game${fresh.length === 1 ? '' : 's'} to try</small>${fresh.length > 4 ? `<button class="sec-all" data-act="gnew">See all ${icon('right', 14)}</button>` : ''}</h2>${gameCards(fresh.slice(0, 4))}` : ''}
       ${favs.length ? `<h2 class="sec"><span class="fav-h">Favorites</span> <small>the ones you gave a heart</small></h2>${gameCards(favs, { [day.id]: 'Today' })}` : ''}
       ${shelves.map(c => `<h2 class="sec"><span style="color:${c.color}">${c.name}</span> <small>${c.note}</small></h2>${gameCards(GAMES.filter(g => g.cat === c.id && !isOut(g.id)), { [day.id]: 'Today' })}`).join('')}
       ${cat === 'all' && left && Find.begun() ? `<button class="btn ghost fmore" data-act="open-find">${icon('up', 16)} Find more games you like (${left} left)</button>` : ''}
-      ${out.length ? `<details class="gaway"><summary>${icon('right', 15)} Not for you <small>${out.length} game${out.length === 1 ? '' : 's'}</small></summary>${gameCards(out)}</details>` : ''}
+      ${out.length ? `<details class="gaway"><summary>${icon('right', 15)} Not for you <small>${out.length} game${out.length === 1 ? '' : 's'}</small></summary>${gameCards(out)}</details>` : ''}`;
+    UI.root.innerHTML = `<div class="page">${topbar('games')}
+      <div class="sub-head games-h"><div><h1>Mind games</h1><span>${tried ? `${icon('star', 13, true)} ${allGameStars()} of ${GAMES.length * 12} stars · ${tried === GAMES.length ? 'all tried' : `${tried} of ${GAMES.length} tried`}` : `${GAMES.length} games, each in 4 difficulties.`}</span></div><button class="btn ghost" data-act="any">${icon('spin', 16)} Surprise me</button></div>
+      <div class="cats">${[{ id: 'all', name: 'All', color: '#f3f4fb' }, ...CATS].map(c => `<button class="${c.id === cat ? 'on' : ''}" data-act="cat" data-id="${c.id}" style="--acc:${c.color}">${c.name} <i>${c.id === 'all' ? GAMES.length : GAMES.filter(g => g.cat === c.id).length}</i></button>`).join('')}</div>
+      <label class="gfind ${q ? 'has' : ''}">${icon('search', 17)}<input id="gq" type="text" placeholder="Find a game" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Find a game">${tx(kbd('/'), '')}<button class="gfind-x" data-act="gclear" aria-label="Clear">${icon('x', 14)}</button></label>
+      <div id="glist">${q ? found() : rest}</div>
     </div>`;
     UI.root.scrollTop = y;
+    const box = $('#gq'); box.value = q;
+    box.addEventListener('input', () => { q = box.value.trim(); $('#glist').innerHTML = q ? found() : rest; box.parentNode.classList.toggle('has', !!q); });      // only the list is drawn again: the cursor stays in the box
   };
   draw();
   const any = () => { const l = GAMES.filter(g => !isOut(g.id)), fresh = l.filter(g => !Store.game(g.id).plays); go('game', pick(fresh.length ? fresh : l.length ? l : GAMES).id); };
   return {
-    acts: { cat: el => { cat = el.dataset.id; Store.data.last.cat = cat; sfx('key'); UI.root.scrollTop = 0; draw(); }, any },
+    acts: { gclear: () => { const had = !!q; q = ''; const b = $('#gq'); b.value = ''; b.parentNode.classList.remove('has'); $('#glist').innerHTML = rest; if (had && !TOUCH) b.focus(); },
+      /* all the new games on one page */
+      gnew: () => { const l = NEW_GAMES.map(id => GAMES.find(g => g.id === id)).filter(g => g && !isOut(g.id)); q = ''; $('#gq').value = ''; $('.gfind').classList.remove('has'); $('#glist').innerHTML = `<h2 class="sec"><span class="new-h">Just added</span> <small>${l.length} new games</small><button class="sec-all" data-act="gclear">${icon('left', 14)} All games</button></h2>${gameCards(l, { [Workout.game().id]: 'Today' })}`; UI.root.scrollTop = 0; sfx('key'); }, cat: el => { q = ''; cat = el.dataset.id; Store.data.last.cat = cat; sfx('key'); UI.root.scrollTop = 0; draw(); }, any },
     onKey: e => {
+      if (e.key === '/') { const b = $('#gq'); if (b) { b.focus(); b.select(); } return true; }
+      if (e.key === 'Enter' && q) { const l = hits(); if (l.length) go('game', l[0].id); return true; }
+      if (e.key === 'Escape' && q) { UI.cur.acts.gclear(); return true; }
       if (e.key === 'Escape') { go('home'); return true; }
       const ids = ['all', ...CATS.map(c => c.id)], i = ids.indexOf(cat), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
       if (ids[j]) { cat = ids[j]; Store.data.last.cat = cat; draw(); return true; }

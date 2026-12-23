@@ -106,7 +106,7 @@ Screens.home = () => {
     ['open-duels', 'duel', '#35d7e6', 'Challenge', 'a friend'],
   ];
   UI.root.innerHTML = `<div class="page">${topbar('home')}
-    ${duelBar()}
+    ${duelBar() || newsBar()}
     <section class="hero" style="--acc:${color}">
       <div class="hero-l">
         <div class="eyebrow">${wk ? (fresh ? 'Start here' : 'Do this now') : `${icon('check', 14)} ${N.kind === 'more' ? 'All done for today' : "Today's workout is done"}`}</div>
@@ -213,7 +213,7 @@ function makePad(host, o = {}) {
 
 /* again: what "Start again" in the pause menu does (left out where a second try would not be fair) */
 function makeSession({ title, sub, color, onQuit, again, how }) {
-  CLOCK = 'down';
+  CLOCK = 'down'; Rate.delta = 0;
   UI.root.innerHTML = `<div class="play" style="--acc:${color}">
     <header class="ptop">
       <button class="ibtn" data-act="quit" title="${tx('Pause or quit (Esc)', 'Pause or quit')}" aria-label="Pause or quit"><span class="i-x">${icon('x', 20)}</span><span class="i-p">${icon('pause', 18, true)}</span></button>
@@ -257,13 +257,15 @@ function makeSession({ title, sub, color, onQuit, again, how }) {
     every(fn, ms) { const id = setInterval(() => { if (S.alive && !S.paused) fn(); }, ms); ivals.add(id); return id; },
     hud(o) {
       if (!S.alive) return;
+      const gain = typeof o.score === 'number' && typeof hs.score === 'number' ? o.score - hs.score : 0;
       Object.assign(hs, o);
       const out = [];
       if (hs.text) out.push(`<span class="hchip">${hs.text}</span>`);
       if (hs.lives !== undefined) out.push(`<span class="hchip lives">${[0, 1, 2].map(i => `<i class="${i < hs.lives ? 'on' : ''}">${icon('heart', 15, true)}</i>`).join('')}</span>`);
       if (hs.time !== undefined) out.push(`<span class="hchip time ${hs.low ? 'low' : ''}">${icon('clock', 15)} <b>${hs.time}</b></span>`);
-      if (hs.score !== undefined) out.push(`<span class="hchip score"><b>${hs.score}</b> ${hs.label || ''}</span>`);
+      if (hs.score !== undefined) out.push(`<span class="hchip score${gain > 0 ? ' up' : ''}"><b>${hs.score}</b> ${hs.label || ''}</span>`);
       $('#hud').innerHTML = out.join('');
+      if (gain > 0) { const c = $('#hud .score'), r = c && c.getBoundingClientRect(); if (r) floatUp('+' + gain, r.left + r.width / 2, r.bottom - 2, 'plus', getComputedStyle(c).getPropertyValue('--acc')); }
       $('.play', UI.root).classList.add('timed');                          // it has begun: the X becomes a pause button
     },
     pad(opts) { S.padObj = makePad(S.foot, opts); return S.padObj; },
@@ -493,6 +495,7 @@ Screens.levelResult = r => {
       <h1>${title}</h1>
       ${r.before > 0 && r.stars > r.before ? `<div class="newbest">${icon('trophy', 15)} More stars than last time</div>` : ''}
       ${r.hide && passed ? `<div class="newbest hid">${icon('eyeoff', 15)} All in your head</div>` : ''}
+      ${rateChip()}
       <div class="res-stats">
         <div><b>${r.correct}<small>/10</small></b><span>right</span></div>
         <div><b>${fmtTime(r.time)}</b><span>your time</span></div>
@@ -702,6 +705,7 @@ Screens.stats = () => {
       ${tile('target', acc + '<small>%</small>', 'right', '#4da3ff')}
       ${tile('clock', timeTxt, 'trained', '#8f7bff')}
     </div>
+    ${ratePanel()}
     ${pacePanel()}
     <div class="two">
       <div class="panel">
@@ -866,6 +870,10 @@ const Global = {
   'open-trick': el => go('trick', { id: el.dataset.id }),
   'open-ways': () => go('ways'),
   'open-ask': () => go('ask'),
+  'open-spot': () => go('spot'),
+  'open-news': () => go('news'),
+  'open-mine': () => go('mine'),
+  'open-pair': () => go('pair'),
   'open-about': () => go('about'),
   'open-riddle': () => go('riddle'),
   'open-riddles': () => go('riddles'),
@@ -920,6 +928,13 @@ function fitAll() {
 }
 
 /* ---------- polish: the numbers on end cards and on the Stats page count up ---------- */
+/* a small thing that flies up and is gone: "+1" under the score, "4 in a row" over the question. It lives outside the screen that draws itself again and again */
+function floatUp(html, x, y, cls = '', color = '') {
+  if (Polish.still()) return;
+  if (cls) document.querySelectorAll('.floatup.' + cls).forEach(e => e.remove());                 // never two of a kind on top of each other
+  const f = document.createElement('div'); f.className = 'floatup ' + cls; f.innerHTML = html; f.style.left = x + 'px'; f.style.top = y + 'px'; if (color) f.style.setProperty('--acc', color);
+  const out = () => f.remove(); f.addEventListener('animationend', out); setTimeout(out, 1500); document.body.appendChild(f);
+}
 const Polish = {
   still: () => !!window.__TEST__ || (!!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
   /* only a plain whole number that stands first in its element, like 81 or 97<small>%</small> */
@@ -929,7 +944,7 @@ const Polish = {
     const step = now => { const k = Math.min(1, Math.max(0, now - t0) / ms); if (k < 1 && el.isConnected) { t.nodeValue = show(Math.round(n * (1 - (1 - k) ** 3))); requestAnimationFrame(step); } else t.nodeValue = was; };
     t.nodeValue = '0'; requestAnimationFrame(step);
   },
-  scan(root) { if (root.querySelectorAll) root.querySelectorAll('.res-score b, .res-stats b, .tiles .stile b').forEach(el => this.count(el)); },
+  scan(root) { if (root.querySelectorAll) root.querySelectorAll('.res-score b, .res-stats b, .tiles .stile b, .rt-n b').forEach(el => this.count(el)); },
   watch() {
     if (this.still() || !window.MutationObserver) return;
     new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.classList.contains('page') || n.classList.contains('res-card') || n.classList.contains('play') || (n.firstElementChild && n.firstElementChild.classList.contains('res-card')))) this.scan(n); }).observe(UI.root, { childList: true, subtree: true });
@@ -945,6 +960,10 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', () => Sfx.unlock());
   if (window.__TEST__) document.documentElement.classList.add('test');     // quiet test mode: no motion, no sound
   UI.root = $('#app'); Polish.watch();
+  if (!TOUCH && !Polish.still()) document.addEventListener('pointermove', e => {             // a soft light under the mouse on the cards
+    const c = e.pointerType === 'mouse' && e.target.closest ? e.target.closest('.gcard, .tcard, .wcard, .lcard, .doors button') : null; if (!c) return;
+    const r = c.getBoundingClientRect(); c.style.setProperty('--mx', Math.round(e.clientX - r.left) + 'px'); c.style.setProperty('--my', Math.round(e.clientY - r.top) + 'px');
+  }, { passive: true });
   Store.load();
   Pace.trim();
   Badges.settle();                                                                 // badges from earlier days do not pop up again

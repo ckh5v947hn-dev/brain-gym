@@ -283,6 +283,346 @@ function makeArrows(d, last) {
 
 /* a game of quick questions with one right button: g = { secs, cost, make(last) -> q with .answer, draw(q), why(q, picked), wait, ok, hold }
    hold: after a mistake the clock stands still and a card says why. It goes on when the player is ready. */
+/* ---------- Odd One Out: four numbers, three share something ---------- */
+const oddPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+const oddDigits = n => String(n).split('').reduce((a, c) => a + +c, 0);
+/* lv: from which difficulty on a rule is asked. lv 9: never asked, only used to see that no second answer hides in the four numbers.
+   one: a rule that catches the eye even when just one number has it (the only square, the only number with one digit) */
+const ODD_RULES = [
+  { lv: 0, say: 'are even', f: n => n % 2 === 0 }, { lv: 0, say: 'are odd', f: n => n % 2 === 1 },
+  { lv: 0, say: 'are in the 5 times table', f: n => n % 5 === 0 }, { lv: 0, say: 'end in 0', f: n => n % 10 === 0 },
+  ...[3, 4, 6, 7, 9].map(k => ({ lv: 1, say: `are in the ${k} times table`, f: n => n % k === 0 })),
+  ...[8, 11, 12].map(k => ({ lv: 2, say: `are in the ${k} times table`, f: n => n % k === 0 })),
+  ...[1, 2, 3, 4, 6, 7, 8, 9].map(k => ({ lv: 1, say: `end in ${k}`, f: n => n % 10 === k })),
+  { lv: 2, one: 1, say: 'are square numbers', f: n => Number.isInteger(Math.sqrt(n)) }, { lv: 2, one: 1, say: 'are prime numbers', f: oddPrime },
+  { lv: 2, one: 1, say: 'have two equal digits', f: n => n > 10 && n < 100 && n % 11 === 0 },
+  ...[5, 6, 7, 8, 9, 10, 11, 12, 13].map(k => ({ lv: 3, say: `have digits that add up to ${k}`, f: n => n > 9 && oddDigits(n) === k })),
+  { lv: 3, say: 'are one more than a square number', f: n => n > 2 && Number.isInteger(Math.sqrt(n - 1)) },
+  { lv: 3, say: 'are in the 13 times table', f: n => n % 13 === 0 },
+  { lv: 9, one: 1, f: n => n < 10 }, { lv: 9, one: 1, f: n => n < 100 }, { lv: 9, f: n => n % 5 === 0 && n % 10 !== 0 }, { lv: 9, f: n => Math.floor(n / 10) % 10 === n % 10 },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => ({ lv: 9, f: n => String(n)[0] === String(k) })),
+];
+const ODD_CFG = [{ lo: 2, hi: 40, min: 0, max: 0 }, { lo: 10, hi: 99, min: 0, max: 1 }, { lo: 10, hi: 99, min: 1, max: 2 }, { lo: 12, hi: 199, min: 2, max: 3 }];
+function makeOdd(d, last) {
+  const { lo, hi, min, max } = ODD_CFG[d], rules = ODD_RULES.filter(r => r.lv >= min && r.lv <= max), pool = seqTo(hi - lo + 1).map(i => lo + i);
+  for (let t = 0; t < 3000; t++) {
+    const rule = pick(rules); if (last && last.say === rule.say) continue;
+    const yes = shuffle(pool.filter(rule.f)), no = pool.filter(n => !rule.f(n));
+    if (yes.length < 4 || !no.length) continue;
+    const three = yes.slice(0, 3), odd = pick(no), nums = shuffle([...three, odd]);
+    /* no other rule may single out another number: three that share it without that number, or (for the rules that catch the eye: 'one') one alone that has it */
+    if (ODD_RULES.some(S => { if (S === rule) return false; const c = nums.filter(S.f); return (S.one && c.length === 1 && c[0] !== odd) || (c.length === 3 && c.includes(odd)); })) continue;
+    if (Math.max(...nums) - Math.min(...nums) < 6) continue;
+    return { nums, odd, say: rule.say, answer: nums.indexOf(odd), three };
+  }
+  return { nums: [4, 10, 7, 16], odd: 7, say: 'are even', answer: 2, three: [4, 10, 16] };
+}
+
+/* ---------- Best Deal: two offers, which one is cheaper for one piece? ---------- */
+const DEAL_THINGS = ['apples', 'pens', 'eggs', 'rolls', 'cans', 'bars', 'lemons', 'bulbs', 'candles', 'cups', 'plants', 'balls'];
+const DEAL_CFG = [
+  { n: [1, 2, 3, 4, 5], step: 100, lo: 100, hi: 900 },
+  { n: [2, 3, 4, 5, 6, 10], step: 50, lo: 100, hi: 600 },
+  { n: [2, 3, 4, 5, 6, 8], step: 10, lo: 60, hi: 400 },
+  { n: [3, 4, 6, 8, 10, 12, 15, 20], step: 5, lo: 35, hi: 250 },
+];
+const dealMoney = c => '$' + (c % 100 ? (c / 100).toFixed(2) : c / 100);
+function makeDeal(d, last) {
+  const { n, step, lo, hi } = DEAL_CFG[d];
+  for (;;) {
+    const u1 = R(lo / step, hi / step) * step, gap = R(1, d < 2 ? 2 : 6) * step, u2 = u1 + gap, [n1, n2] = shuffle(n.slice());      // u1 is the cheaper piece
+    if (u2 > hi || gap / u2 > 0.34 || (d > 1 && gap / u2 < 0.04)) continue;
+    const o = shuffle([{ n: n1, p: n1 * u1, u: u1 }, { n: n2, p: n2 * u2, u: u2 }]), big = o[0].n > o[1].n ? o[0] : o[1], small = big === o[0] ? o[1] : o[0];
+    if (big.p <= small.p || (last && last.o[0].p === o[0].p)) continue;                                                            // the bigger pack costs more, or it is no question
+    if (d > 0 && (o[0].n === 1 || o[1].n === 1)) continue;
+    return { thing: pick(DEAL_THINGS.filter(x => !last || x !== last.thing)), o, answer: o[0].u < o[1].u ? 0 : 1 };
+  }
+}
+
+/* ---------- Number Machine: numbers go in, numbers come out. What does the machine do? ---------- */
+const MACHINE_RULES = [
+  [() => { const k = R(2, 12); return { f: n => n + k, say: `+ ${k}`, k }; }, () => { const k = R(2, 5); return { f: n => n * k, say: `× ${k}`, k }; }, () => { const k = R(1, 4); return { f: n => n - k, say: `− ${k}`, k, lo: 5 }; }],
+  [() => { const k = R(2, 5), b = R(1, 9); return { f: n => n * k + b, say: `× ${k}, then + ${b}`, k }; }, () => { const k = R(3, 5), b = R(1, 2); return { f: n => n * k - b, say: `× ${k}, then − ${b}`, k }; }, () => { const k = R(6, 9); return { f: n => n * k, say: `× ${k}`, k }; }],
+  [() => { const k = R(4, 9), b = R(2, 9); return { f: n => n * k + b, say: `× ${k}, then + ${b}`, k }; }, () => { const b = R(1, 5); return { f: n => n * n + b, say: `times itself, then + ${b}`, k: b + 2 }; }, () => { const k = R(2, 5), b = R(1, 4); return { f: n => (n + b) * k, say: `+ ${b}, then × ${k}`, k }; }, () => ({ f: n => n * n, say: 'times itself', k: 3 })],
+  [() => { const k = R(7, 12), b = R(3, 12); return { f: n => n * k + b, say: `× ${k}, then + ${b}`, k }; }, () => { const b = R(1, 3); return { f: n => n * n - b, say: `times itself, then − ${b}`, k: b + 3, lo: 3 }; }, () => ({ f: n => n * (n + 1), say: 'times the next number', k: 4 }), () => { const k = R(6, 9), b = R(2, 6); return { f: n => n * k - b, say: `× ${k}, then − ${b}`, k }; }, () => ({ f: n => n * n + n + 1, say: 'times itself, then + itself, then + 1', k: 5 })],
+];
+function makeMachine(d, last) {
+  for (;;) {
+    const M = pick(MACHINE_RULES[d])(), lo = M.lo || (d ? 2 : 1), ins = shuffle(seqTo(d < 2 ? 9 : 10).map(i => lo + i)).slice(0, 4), shown = ins.slice(0, 3).sort((x, y) => x - y), x = ins[3], a = M.f(x);
+    if (last && last.say === M.say) continue;
+    if (shown.some(n => M.f(n) < 1) || a < 1 || shown[2] - shown[0] < 2) continue;
+    const near = shuffle([a + 1, a - 1, a + M.k, a - M.k, a + 2, a - 2, a + 10, a - 10, x + M.f(shown[0]) - shown[0]]).filter(v => v > 0 && v !== a), options = shuffle([a, ...[...new Set(near)].slice(0, 3)]);
+    if (options.length < 4) continue;
+    return { pairs: shown.map(n => [n, M.f(n)]), x, a, say: M.say, options, answer: options.indexOf(a) };
+  }
+}
+const machineHTML = (pairs, x, out = '?') => `<div class="mch">${pairs.map(([i, o]) => `<div class="mch-r"><b>${i}</b><i></i><span>${icon('machine', 22)}</span><i></i><b>${o}</b></div>`).join('')}<div class="mch-r ask"><b>${x}</b><i></i><span>${icon('machine', 22)}</span><i></i><b>${out}</b></div></div>`;
+
+/* ---------- 3.0: Right Change, Time Jump, Which Way ---------- */
+const CHANGE_CFG = [{ pay: [1000, 2000], step: 100 }, { pay: [1000, 2000], step: 25 }, { pay: [2000, 5000], step: 5 }, { pay: [5000, 10000], step: 1 }];
+function makeChange(d, last) {
+  const { pay, step } = CHANGE_CFG[d];
+  for (;;) {
+    const P = pick(pay), bill = R(Math.ceil(P * 0.15 / step), Math.floor(P * 0.97 / step)) * step, a = P - bill, c = bill % 100, up = c ? 100 - c : 0;
+    if ((d > 0 && !c) || a < step || (last && last.bill === bill)) continue;                                   // from Medium on there are always cents
+    /* the mistakes people really make: a dollar too much (the cents were not counted), the cents of the bill taken as they are, a small slip */
+    const slip = d === 0 ? [a + 100, a - 100, a + 200, a - 200, a + 300] : [a - 100, Math.floor(a / 100) * 100 + c, a + (d === 1 ? 25 : 10), a - (d === 1 ? 25 : 10), a + (d === 1 ? 50 : 5), a + 200];
+    const near = [...new Set((d === 0 ? shuffle(slip) : [a + 100, ...shuffle(slip)]).filter(v => v > 0 && v !== a && v < P))].slice(0, 3), options = shuffle([a, ...near]);
+    if (options.length < 4) continue;
+    const why = c ? `${dealMoney(bill)} + ${dealMoney(up)} = ${dealMoney(bill + up)}${P - bill - up ? `. Then + ${dealMoney(P - bill - up)} = ${dealMoney(P)}` : ''}. Change: <b>${dealMoney(a)}</b>.` : `${dealMoney(P)} − ${dealMoney(bill)} = <b>${dealMoney(a)}</b>.`;
+    return { pay: P, bill, a, options, answer: options.indexOf(a), why };
+  }
+}
+const clockT = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, clockJ = j => [Math.floor(j / 60) ? Math.floor(j / 60) + ' h' : '', j % 60 ? j % 60 + ' min' : ''].filter(Boolean).join(' ');
+function clockWhy(kind, t, j, a) {
+  const h = Math.floor(j / 60) * 60, m = j % 60;
+  if (kind === 'long') {                                                    /* t = from, a = how long, t + a = to */
+    const e = t + a, full = Math.ceil(t / 60) * 60;
+    return t % 60 === 0 || full >= e ? `From ${clockT(t)} to ${clockT(e)} is <b>${clockJ(a)}</b>.` : `${clockT(t)} to ${clockT(full)} is ${full - t} min. ${clockT(full)} to ${clockT(e)} is ${clockJ(e - full)}. Together <b>${clockJ(a)}</b>.`;
+  }
+  if (kind === 'later') {
+    const t1 = t + h, first = h ? `${clockT(t)} + ${clockJ(h)} = ${m ? clockT(t1) : `<b>${clockT(t1)}</b>`}. ` : '', left = 60 - t1 % 60;
+    if (!m) return first.trim();
+    if (t1 % 60 === 0 || m < left) return `${first}${clockT(t1)} + ${m} min = <b>${clockT(a)}</b>.`;
+    return `${first}${left} min more makes ${clockT(t1 + left)}${m - left ? `, and ${m - left} more: <b>${clockT(a)}</b>` : `: <b>${clockT(a)}</b>`}.`;
+  }
+  const t1 = t - h, first = h ? `${clockT(t)} − ${clockJ(h)} = ${m ? clockT(t1) : `<b>${clockT(t1)}</b>`}. ` : '', back = t1 % 60;
+  if (!m) return first.trim();
+  if (back >= m) return `${first}${clockT(t1)} − ${m} min = <b>${clockT(a)}</b>.`;
+  if (!back) return `${first}${m} min before ${clockT(t1)} is <b>${clockT(a)}</b>.`;
+  return `${first}${back} min back makes ${clockT(t1 - back)}, and ${m - back} more back: <b>${clockT(a)}</b>.`;
+}
+function makeClock(d, last) {
+  for (;;) {
+    const kind = d < 2 ? 'later' : d === 2 ? pick(['later', 'later', 'earlier']) : pick(['later', 'earlier', 'long', 'long']);
+    const g = d === 0 ? 30 : d === 3 ? 1 : 5, t = R(6 * 60 / g, 20 * 60 / g) * g;
+    const j = d === 0 ? R(1, 5) * 60 + pick([0, 0, 30]) : d === 1 ? R(3, 11) * 5 : d === 2 ? R(1, 4) * 60 + R(1, 11) * 5 : R(1, 6) * 60 + R(3, 57);
+    const cross = kind === 'earlier' ? t % 60 < j % 60 : t % 60 + j % 60 >= 60;
+    if (d > 0 && (t % 60 === 0 || !cross)) continue;                                                           // from Medium on the minutes always go over the full hour
+    const e = kind === 'earlier' ? t - j : t + j;
+    if (e < 60 || e > 23 * 60 + 59 || (last && last.t === t)) continue;
+    const isLong = kind === 'long', a = isLong ? j : e, lo = isLong ? 5 : 0, hi = isLong ? 1e6 : 1439;
+    const slip = d === 0 ? [a + 60, a - 60, a + 30, a - 30, a + 120] : [a + 60, a - 60, a + 10, a - 10, a + (d === 3 ? 20 : 5), a - (d === 3 ? 20 : 5), a + 30, a - 30];
+    const near = [...new Set([...shuffle(slip.slice(0, 2)).slice(0, d === 0 ? 2 : 1), ...shuffle(slip.slice(2))].filter(v => v >= lo && v <= hi && v !== a && v !== t))].slice(0, 3), options = shuffle([a, ...near]);
+    if (options.length < 4) continue;
+    return { kind, t, j, e, a, options, opts: options.map(isLong ? clockJ : clockT), answer: options.indexOf(a), why: clockWhy(kind, t, j, a) };
+  }
+}
+const WAY_DIRS = ['North', 'East', 'South', 'West'], WAY_TURNS = { r: [1, 'Turn right', 'turnR'], l: [3, 'Turn left', 'turnL'], b: [2, 'Turn around', 'turnB'] };
+const WAY_CFG = [{ n: [2, 3], set: 'rl', any: false }, { n: [3, 3], set: 'rlb', any: false }, { n: [4, 4], set: 'rlb', any: true }, { n: [5, 6], set: 'rlb', any: true }];
+function makeWay(d, last) {
+  const { n, set, any } = WAY_CFG[d];
+  for (;;) {
+    const from = any ? R(0, 3) : 0, turns = Array.from({ length: R(n[0], n[1]) }, () => pick([...set]));
+    if (turns.some((t, i) => t === 'b' && turns[i - 1] === 'b') || turns.filter(t => t === 'b').length > 2) continue;
+    if (last && last.from === from && last.turns.join('') === turns.join('')) continue;
+    const path = [from]; turns.forEach(t => path.push((path[path.length - 1] + WAY_TURNS[t][0]) % 4));
+    if (d < 2 && last && last.answer === path[path.length - 1] && Math.random() < 0.5) continue;
+    return { from, turns, path, answer: path[path.length - 1] };
+  }
+}
+/* ---------- 3.0: Balance. Shapes with weights you have to work out, on a pair of scales ---------- */
+const BAL_SHAPE = {
+  c: ['#4da3ff', '<circle cx="12" cy="12" r="9"/>', 'circle'], t: ['#ffb454', '<path d="M12 3.2 21.6 20H2.4z"/>', 'triangle'],
+  s: ['#3ddc97', '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>', 'square'], d: ['#f78fb3', '<path d="M12 1.8 22.2 12 12 22.2 1.8 12z"/>', 'diamond'],
+};
+const balS = (k, size = 26) => `<svg class="bsh" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${BAL_SHAPE[k][0]}" aria-label="${BAL_SHAPE[k][2]}">${BAL_SHAPE[k][1]}</svg>`;
+const balRow = (l, size) => l.map(k => balS(k, size)).join(''), balW = (l, w) => l.reduce((n, k) => n + w[k], 0);
+const BAL_CFG = [{ max: 3, gap: 2 }, { max: 4, gap: 2 }, { max: 4, gap: 2 }, { max: 4, gap: 3 }];
+function makeBalance(d, last) {
+  const { max, gap } = BAL_CFG[d], ORDER = 'dstc';
+  const same = Math.random() < 0.27;                                                                               // about one in four stays level
+  for (;;) {
+    const T = d === 0 ? 2 : pick([2, 3]), w = { c: 1, t: T }, facts = [['t', Array(T).fill('c')]];                 // a triangle weighs 2 or 3 circles
+    if (d >= 2) { const two = Math.random() < 0.5; w.s = two ? 2 * T : T + 1; facts.push(['s', two ? ['t', 't'] : ['t', 'c']]); }
+    if (d === 3) { const withT = Math.random() < 0.5; w.d = w.s + (withT ? T : 1); facts.push(['d', ['s', withT ? 't' : 'c']]); }
+    const kinds = Object.keys(w), pan = () => Array.from({ length: R(1, max) }, () => pick(kinds)).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+    const L = pan(), Rt = pan(), wl = balW(L, w), wr = balW(Rt, w), diff = wl - wr;
+    if (Math.abs(diff) > gap || wl > 16 || wr > 16 || (diff === 0) !== same) continue;
+    /* take away what lies on both sides: something must be left on each, or there is nothing to think about */
+    const a = L.slice(), b = Rt.slice(); for (let i = a.length - 1; i >= 0; i--) { const j = b.indexOf(a[i]); if (j >= 0) { a.splice(i, 1); b.splice(j, 1); } }
+    if (!a.length || !b.length) continue;
+    const used = new Set([...L, ...Rt]);
+    if (!used.has(kinds[kinds.length - 1]) || used.size < 2) continue;                                              // the newest shape is always part of the question
+    if (last && last.L.join('') === L.join('') && last.R.join('') === Rt.join('')) continue;
+    return { facts, L, R: Rt, w, wl, wr, answer: diff > 0 ? 0 : diff === 0 ? 1 : 2 };
+  }
+}
+const balHTML = (L, Rt, cls = '') => `<div class="bal ${cls}"><div class="bal-post"></div><div class="bal-beam"><div class="bal-pan l">${balRow(L)}</div><div class="bal-pan r">${balRow(Rt)}</div></div></div>`;
+const balFacts = facts => `<div class="bal-f">${facts.map(([k, l]) => `<span>${balS(k, 22)}<i>=</i>${balRow(l, 22)}</span>`).join('')}</div>`;
+const balWhy = q => `${Object.keys(q.w).filter(k => k !== 'c').map(k => `${balS(k, 17)} weighs ${q.w[k]} ${balS('c', 17)}`).join(', ')}. Left: <b>${q.wl}</b> ${balS('c', 17)}. Right: <b>${q.wr}</b> ${balS('c', 17)}.`;
+/* ---------- 3.0: Number Rain. Numbers fall down, you tap the ones that fit the rule ---------- */
+const RAIN_SECS = 90, RAIN_CFG = [{ fall: 5.4, gap: 1.15, n: 12 }, { fall: 4.8, gap: 1.05, n: 12 }, { fall: 6.4, gap: 1.55, n: 10 }, { fall: 6, gap: 1.5, n: 10 }];
+const RAIN_RULES = [
+  [{ say: 'even', f: n => n % 2 === 0 }, { say: 'odd', f: n => n % 2 === 1 }, { say: 'bigger than 50', f: n => n > 50 }, { say: 'smaller than 50', f: n => n < 50 }, { say: 'in the 5 times table', f: n => n % 5 === 0 }, { say: 'in the 10 times table', f: n => n % 10 === 0 }],
+  [3, 4, 6, 7, 8, 9].map(k => ({ say: `in the ${k} times table`, k, f: n => n % k === 0 })),
+];
+const RAIN_TARGETS = [24, 30, 32, 36, 40, 42, 45, 48, 54, 56, 60, 63, 64, 72];
+function rainSum(v, d) {                                                     /* a small sum that makes v */
+  const ways = [() => { const b = R(2, d === 2 ? 9 : 19); return `${v + b} − ${b}`; }];
+  if (v >= 4) ways.push(() => { const a = R(2, v - 2); return `${a} + ${v - a}`; });
+  const f = seqTo(v).map(i => i + 1).filter(a => a > 1 && a < v && v % a === 0 && a <= 12 && v / a <= 12);
+  if (f.length) { const mul = () => { const a = pick(f); return `${a} × ${v / a}`; }; ways.push(mul, mul); }
+  if (d === 3) ways.push(() => { const k = R(2, v > 60 ? 2 : v > 45 ? 3 : 4); return `${v * k} ÷ ${k}`; });                // nothing over 200 to divide
+  return pick(ways)();
+}
+function makeRain(d, last) {
+  const cfg = RAIN_CFG[d], lanes = [], seen = new Set();
+  const lane = () => { let l; do l = R(0, 3); while (lanes.slice(-2).includes(l)); lanes.push(l); return l; };          // never right under the one or two before
+  const goods = shuffle(seqTo(cfg.n).map(i => i < cfg.n / 2));                                                           // half of them fit the rule
+  if (d < 2) {
+    let rule; do rule = pick(RAIN_RULES[d]); while (last && last.say === rule.say);
+    const drops = goods.map(good => {
+      for (;;) {
+        const v = rule.k ? (good ? rule.k * R(2, 12) : rule.k * R(2, 11) + pick([-2, -1, 1, 2].filter(x => Math.abs(x) < rule.k))) : R(2, 99);
+        if (rule.f(v) !== good || seen.has(v)) continue;
+        seen.add(v); return { t: String(v), v, good, lane: lane() };
+      }
+    });
+    return { say: rule.say, k: rule.k || 0, sum: false, drops };
+  }
+  let target; do target = d === 2 ? R(8, 20) : pick(RAIN_TARGETS); while (last && last.target === target);
+  const drops = goods.map(good => {
+    for (;;) {
+      const v = good ? target : target + pick([-3, -2, -1, 1, 2, 3]) * (d === 3 && Math.random() < 0.3 ? 2 : 1), t = rainSum(v, d);
+      if (seen.has(t)) continue;
+      seen.add(t); return { t, v, good, lane: lane() };
+    }
+  });
+  return { say: String(target), target, sum: true, drops };
+}
+/* what to say after a mistake: tapped = a wrong one was tapped, else a right one fell to the ground */
+function rainWhy(w, dr, tapped) {
+  if (w.sum) return `${dr.t} = <b>${dr.v}</b>${tapped ? `, not ${w.say}` : ''}`;
+  if (w.k) return tapped ? `<b>${dr.v}</b> is not ${w.say}. ${Math.floor(dr.v / w.k) * w.k} and ${Math.floor(dr.v / w.k) * w.k + w.k} are.` : `<b>${dr.v}</b> is ${w.say}: ${w.k} × ${dr.v / w.k}`;
+  return `<b>${dr.v}</b> is ${tapped ? 'not ' : ''}${w.say}`;
+}
+/* ---------- 3.0: Price Tags. A list with prices, then the prices hide and you answer from memory ---------- */
+const SHOP_ITEMS = ['milk', 'bread', 'eggs', 'rice', 'apples', 'cheese', 'coffee', 'tea', 'soap', 'pasta', 'butter', 'honey', 'juice', 'fish', 'nuts', 'soup', 'jam', 'flour', 'beans', 'lemons', 'onions', 'grapes', 'cookies', 'socks', 'pens', 'candles'];
+const SHOP_LISTS = 4, SHOP_QS = 3;
+const SHOP_CFG = [
+  { n: 3, lo: 1, hi: 9, per: 3, kinds: ['price', 'price', 'which', 'most'] },
+  { n: 4, lo: 2, hi: 15, per: 2.7, kinds: ['price', 'which', 'sum2', 'sum2', 'most'] },
+  { n: 5, lo: 2, hi: 20, per: 2.5, kinds: ['price', 'sum2', 'diff', 'change', 'total'] },
+  { n: 6, lo: 3, hi: 30, per: 2.3, kinds: ['sum2', 'diff', 'change', 'total', 'sum3'] },
+];
+const shopCap = t => t[0].toUpperCase() + t.slice(1);
+/* four different prices to pick from, the right one among them, smallest first */
+function shopNums(a, pool) {
+  const got = new Set([a]);
+  for (const x of pool) if (got.size < 4 && x > 0) got.add(x);
+  for (let k = 1; got.size < 4; k++) got.add(a + k);
+  const l = [...got].sort((x, y) => x - y);
+  return { options: l.map(x => '$' + x), answer: l.indexOf(a) };
+}
+function shopQ(kind, items) {
+  const n = items.length, ix = shuffle(seqTo(n)), [i, j, k] = ix, A = items[i], B = items[j], C = items[k], near = a => shuffle([a + 1, a - 1, a + 2, a - 2, a + 10, a - 10]);
+  const others = shuffle(items.filter(x => x !== A).map(x => x.p)).slice(0, 2);
+  const names = right => { const l = n <= 4 ? seqTo(n) : shuffle([right, ...shuffle(seqTo(n).filter(x => x !== right)).slice(0, 3)]).sort((x, y) => x - y); return { options: l.map(x => shopCap(items[x].n)), answer: l.indexOf(right), names: true }; };
+  if (kind === 'price') return { key: 'p' + i, t: `What did the ${A.n} cost?`, ...shopNums(A.p, [...others, ...near(A.p)]), why: `The ${A.n} cost <b>$${A.p}</b>.`, show: [i] };
+  if (kind === 'which') return { key: 'w' + i, t: `What cost $${A.p}?`, ...names(i), why: `<b>${shopCap(A.n)}</b> cost $${A.p}.`, show: [i] };
+  if (kind === 'most') { const top = Math.random() < 0.5, r = seqTo(n).sort((x, y) => (items[x].p - items[y].p) * (top ? -1 : 1))[0]; return { key: 'm', t: `What cost the ${top ? 'most' : 'least'}?`, ...names(r), why: `<b>${shopCap(items[r].n)}</b> cost the ${top ? 'most' : 'least'}: $${items[r].p}.`, show: [r] }; }
+  if (kind === 'sum2') { const a = A.p + B.p; return { key: 's' + Math.min(i, j) + Math.max(i, j), t: `What did the ${A.n} and the ${B.n} cost together?`, ...shopNums(a, near(a)), why: `${shopCap(A.n)} $${A.p} + ${B.n} $${B.p} = <b>$${a}</b>`, show: [i, j] }; }
+  if (kind === 'sum3') { const a = A.p + B.p + C.p; return { key: 't3', t: `What did the ${A.n}, the ${B.n} and the ${C.n} cost together?`, ...shopNums(a, near(a)), why: `$${A.p} + $${B.p} + $${C.p} = <b>$${a}</b>`, show: [i, j, k] }; }
+  if (kind === 'diff') { const [H, Lw, hi, lw] = A.p > B.p ? [A, B, i, j] : [B, A, j, i], a = H.p - Lw.p; return { key: 'd', t: `How much more did the ${H.n} cost than the ${Lw.n}?`, ...shopNums(a, near(a)), why: `${shopCap(H.n)} $${H.p} − ${Lw.n} $${Lw.p} = <b>$${a}</b>`, show: [hi, lw] }; }
+  if (kind === 'change') { const sum = A.p + B.p, bill = [10, 20, 50, 100].find(b => b > sum), a = bill - sum; return { key: 'c', t: `You buy the ${A.n} and the ${B.n} and pay with $${bill}. What do you get back?`, ...shopNums(a, [bill - A.p, ...near(a)]), why: `$${A.p} + $${B.p} = $${sum}. $${bill} − $${sum} = <b>$${a}</b>`, show: [i, j] }; }
+  const a = items.reduce((t, x) => t + x.p, 0);
+  return { key: 'all', t: `What did all ${n} things cost together?`, ...shopNums(a, shuffle([a + 1, a - 1, a + 2, a - 2, a + 5, a - 5, a + 10, a - 10])), why: `${items.map(x => '$' + x.p).join(' + ')} = <b>$${a}</b>`, show: seqTo(n) };
+}
+function makeTags(d, last) {
+  const cfg = SHOP_CFG[d], old = last ? last.items.map(x => x.n) : [];
+  const names = shuffle(SHOP_ITEMS.filter(x => !old.includes(x))).slice(0, cfg.n), prices = shuffle(seqTo(cfg.hi - cfg.lo + 1).map(x => x + cfg.lo)).slice(0, cfg.n);
+  const items = names.map((n, i) => ({ n, p: prices[i] })), qs = [], kinds = shuffle(cfg.kinds);
+  for (let g = 0; qs.length < SHOP_QS && g < 60; g++) { const q = shopQ(kinds[g % kinds.length], items); if (!qs.some(x => x.key === q.key)) qs.push(q); }
+  return { items, qs };
+}
+/* the list as a paper receipt: open = all prices, show = the rows whose price is shown anyway */
+const shopPaper = (items, head, open, show = []) => `<div class="rcw"><div class="rc"><div class="rc-h">${head}</div>${items.map((x, i) => { const on = open || show.includes(i); return `<div class="rc-r ${on ? '' : 'hid'}"><span>${shopCap(x.n)}</span><i></i><b>${on ? '$' + x.p : '$?'}</b></div>`; }).join('')}</div></div>`;
+/* ---------- 3.0: Dice Flash. Dice show for a moment, then their dots hide. What is the total? ---------- */
+const DICE_CFG = [{ n: 3, red: 0, ms: 2600 }, { n: 4, red: 0, ms: 2400 }, { n: 5, red: 1, ms: 2800 }, { n: 6, red: 2, ms: 2600 }];
+const DICE_PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+function makeDice(d, last) {
+  const cfg = DICE_CFG[d];
+  for (;;) {
+    const dice = shuffle(seqTo(cfg.n).map(i => ({ v: R(1, 6), red: i < cfg.red, rot: R(-9, 9) })));
+    const all = dice.reduce((t, x) => t + x.v, 0), a = dice.reduce((t, x) => t + (x.red ? -x.v : x.v), 0);
+    if (a < 2 || (last && last.dice.map(x => x.v).join() === dice.map(x => x.v).join())) continue;
+    const got = new Set(cfg.red ? [a, all] : [a]);                                                    // with red dice, "all added" is always there
+    for (const x of shuffle([a + 1, a - 1, a + 2, a - 2, a + 3])) if (got.size < 4 && x > 0) got.add(x);
+    const l = [...got].sort((x, y) => x - y), w = dice.filter(x => !x.red), r = dice.filter(x => x.red);
+    return { dice, a, ms: cfg.ms, options: l, answer: l.indexOf(a), why: `${w.map(x => x.v).join(' + ')}${r.map(x => ` − ${x.v}`).join('')} = <b>${a}</b>` };
+  }
+}
+const dieHTML = x => `<div class="die ${x.red ? 'red' : ''}" style="rotate:${x.rot || 0}deg">${seqTo(9).map(i => `<i class="${DICE_PIPS[x.v].includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
+const diceHTML = (dice, ms) => `<div class="dice n${dice.length}" style="--ms:${ms}ms">${dice.map(dieHTML).join('')}</div>`;
+/* ---------- 3.0: Number Line. Tap the line where the number is; close enough counts ---------- */
+const NLINE_TOL = [0.06, 0.05, 0.045, 0.04], NLINE_N = 100;                   // how far off still counts (part of the line); the line has 101 places to tap
+const NLINE_FR = [['1/4', 1 / 4], ['3/4', 3 / 4], ['1/3', 1 / 3], ['2/3', 2 / 3], ['1/5', 1 / 5], ['2/5', 2 / 5], ['3/5', 3 / 5], ['4/5', 4 / 5], ['1/8', 1 / 8], ['3/8', 3 / 8], ['5/8', 5 / 8], ['7/8', 7 / 8], ['1/6', 1 / 6], ['5/6', 5 / 6], ['1/10', 0.1], ['3/10', 0.3], ['7/10', 0.7], ['9/10', 0.9],
+  ['0.35', 0.35], ['0.15', 0.15], ['0.65', 0.65], ['0.85', 0.85], ['0.45', 0.45], ['0.05', 0.05], ['0.95', 0.95], ['0.28', 0.28], ['0.72', 0.72], ['30%', 0.3], ['70%', 0.7], ['15%', 0.15], ['90%', 0.9], ['45%', 0.45], ['55%', 0.55], ['12%', 0.12], ['88%', 0.88]];
+const NLINE_RANGES = [[200, 600], [30, 90], [-50, 50], [100, 500], [40, 120], [-20, 20], [250, 750], [1000, 5000], [60, 100], [-100, 0], [500, 900], [-10, 30]];
+const nlineNum = v => (v < 0 ? '−' : '') + Math.abs(v);
+function makeNLine(d, last) {
+  for (;;) {
+    let q;
+    if (d === 0) { const v = R(4, 96); q = { lo: 0, hi: 100, v, t: String(v), mid: '50', ticks: 10 }; }
+    else if (d === 1) { const v = 10 * R(4, 96); q = { lo: 0, hi: 1000, v, t: String(v), mid: '500', ticks: 10 }; }
+    else if (d === 2) { const [t, v] = pick(NLINE_FR); q = { lo: 0, hi: 1, v, t, mid: '½', ticks: 2 }; }
+    else { const [lo, hi] = pick(NLINE_RANGES), v = lo + (hi - lo) / 20 * pick([2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18]); q = { lo, hi, v, t: nlineNum(v), mid: '', ticks: 2 }; }
+    q.f = (q.v - q.lo) / (q.hi - q.lo); q.ends = [nlineNum(q.lo), nlineNum(q.hi)]; q.tol = NLINE_TOL[d];
+    if (Math.abs(q.f - 0.5) < 0.02 || (last && (last.t === q.t || Math.abs(last.f - q.f) < 0.08))) continue;      // never the middle, never the same place twice
+    return q;
+  }
+}
+/* how far off, in the numbers of the line */
+const nlineOff = (q, off) => q.hi - q.lo === 1 ? off.toFixed(2) : String(Math.round(off * (q.hi - q.lo)));
+const nlineBar = (q, more = '') => `<div class="nl"><div class="nl-bar"></div>${seqTo(q.ticks + 1).map(k => `<i class="nl-t ${k % (q.ticks / 2) ? '' : 'big'}" style="left:${k / q.ticks * 100}%"></i>`).join('')}<span class="nl-e" style="left:0">${q.ends[0]}</span><span class="nl-e" style="left:100%">${q.ends[1]}</span>${q.mid ? `<span class="nl-e" style="left:50%">${q.mid}</span>` : ''}${more}</div>`;
+const nlineHTML = q => `<div class="nlw"><div class="qcap">Where is this number? Tap the line.</div><div class="nl-q">${q.t}</div>${nlineBar(q, `<div class="nl-hit">${seqTo(NLINE_N + 1).map(i => `<button class="nl-s" data-act="put" data-i="${i}" tabindex="-1" aria-label="${i} of ${NLINE_N}"></button>`).join('')}</div>`)}<div class="nl-say"></div></div>`;
+/* ---------- 3.0: How Many? Dots show for a moment. About how many were there? ---------- */
+const CROWD_W = 200, CROWD_H = 110;
+const CROWD_CFG = [{ lo: 8, hi: 16, step: 0, other: 0, ms: 1700 }, { lo: 14, hi: 30, step: 0.32, other: 0, ms: 1600 }, { lo: 14, hi: 28, step: 0.34, other: 1, ms: 1700 }, { lo: 22, hi: 48, step: 0.27, other: 1, ms: 1600 }];
+/* dots that do not touch: each one is tried in free places until one fits */
+function crowdSpots(n) {
+  const gap = Math.min(24, Math.sqrt(CROWD_W * CROWD_H / n) * 0.62);
+  for (;;) {
+    const l = [];
+    for (let i = 0; i < n; i++) {
+      let ok = false;
+      for (let t = 0; t < 300 && !ok; t++) { const x = R(8, CROWD_W - 8), y = R(8, CROWD_H - 8); if (l.every(o => (o.x - x) ** 2 + (o.y - y) ** 2 >= gap * gap)) { l.push({ x, y }); ok = true; } }
+      if (!ok) break;
+    }
+    if (l.length === n) return { l, gap };
+  }
+}
+function makeCrowd(d, last) {
+  const cfg = CROWD_CFG[d];
+  for (;;) {
+    const a = R(cfg.lo, cfg.hi); if (last && last.a === a) continue;
+    const b = cfg.other ? R(Math.round(a * 0.5), Math.round(a * 1.1)) : 0, room = Math.floor((a - 2) / 3), step = cfg.step ? Math.max(3, Math.min(Math.round(a * cfg.step), room)) : Math.min(3, room), at = R(0, 3);      // room: the right answer must be able to stand in every place, also as the biggest
+    const l = seqTo(4).map(i => a + (i - at) * step); if (l[0] < 2) continue;
+    const S = crowdSpots(a + b), dots = shuffle(S.l).map((o, i) => ({ x: o.x, y: o.y, c: i < a ? 0 : 1 }));
+    return { a, b, dots, gap: S.gap, r: +(S.gap * 0.3).toFixed(2), ms: cfg.ms, options: l, answer: at, why: `There were <b>${a}</b>${cfg.other ? ' yellow' : ''} dots.` };
+  }
+}
+const crowdHTML = (q, still) => `<svg class="crowd ${still ? 'still' : ''}" viewBox="0 0 ${CROWD_W} ${CROWD_H}" style="--ms:${q.ms || 0}ms" aria-hidden="true">${q.dots.map(o => `<circle class="c${o.c}" cx="${o.x}" cy="${o.y}" r="${q.r}"/>`).join('')}</svg>`;
+/* ---------- 3.0: Number Partners. A board of numbers: tap two that make the target together, until the board is empty ---------- */
+const PARTNER_CFG = [{ t: 20, n: 5, lo: 1, hi: 9, by: 1, near: 0 }, { t: 100, n: 6, lo: 5, hi: 45, by: 5, near: 0 }, { t: 100, n: 6, lo: 11, hi: 49, by: 1, near: 1 }, { t: 1000, n: 6, lo: 105, hi: 495, by: 5, near: 1 }];
+/* every small number is on the board once, and so is its partner: so each tile has exactly one partner */
+function makePartner(d, last) {
+  const cfg = PARTNER_CFG[d];
+  for (;;) {
+    const got = new Set();
+    for (let guard = 0; got.size < cfg.n && guard < 400; guard++) {
+      let a = R(cfg.lo / cfg.by, cfg.hi / cfg.by) * cfg.by;
+      if (cfg.near && got.size && got.size % 2) { const o = pick([...got]); a = o + pick(cfg.t === 1000 ? [-100, 100, -10, 10, -5, 5] : [-1, 1, -10, 10]); }      // a look-alike of one that is there: 37 next to 47 or 38
+      if (a >= cfg.lo && a <= cfg.hi && a * 2 !== cfg.t && !(cfg.near && cfg.t === 100 && a % 10 === 0)) got.add(a);
+    }
+    if (got.size < cfg.n) continue;
+    const tiles = shuffle([...got].flatMap(a => [a, cfg.t - a]));
+    if (last && last.tiles.join() === tiles.join()) continue;
+    return { t: cfg.t, tiles };
+  }
+}
+const partnerHTML = q => `<div class="matew"><div class="qcap">Tap two numbers that make <b>${q.t}</b></div><div class="mates n${q.tiles.length}">${q.tiles.map((v, i) => `<button class="mate" data-act="mate" data-i="${i}" style="--i:${i}"><b>${v}</b></button>`).join('')}</div><div class="mate-say"></div></div>`;
 function quickGame(ctx, g) {
   let q = null, n = 0, tries = 0, lock = false, run = 0, top = 0;
   const cd = ctx.countdown(g.secs, () => ctx.end({ score: n, answered: tries, correct: n, stats: [...secsLeftStats(n, tries), ['Best run', top]] }));
@@ -292,7 +632,7 @@ function quickGame(ctx, g) {
     lock = true; tries++;
     const ok = i === q.answer;
     els[q.answer].classList.add('ok');
-    if (ok) { n++; run++; top = Math.max(top, run); sfx('ok', Math.min(run, 8)); } else { run = 0; els[i].classList.add('bad', 'shake'); sfx('bad'); cd.add(-g.cost); if (g.hold) { ctx.hud({ score: n }); whyCard(ctx, cd, g.why(q, i), next); if (g.shown) g.shown(q); return; } const w = $('.qwhy', ctx.stage); if (w && g.why) { w.innerHTML = g.why(q); w.classList.add('on'); } }
+    if (ok) { n++; run++; top = Math.max(top, run); sfx('ok', Math.min(run, 8)); if (run >= 3 && typeof floatUp === 'function' && ctx.stage.getBoundingClientRect) { const r = ctx.stage.getBoundingClientRect(); floatUp(`${icon('flame', 15)}<b>${run}</b> in a row`, r.left + r.width / 2, r.top + 14, 'streak'); } } else { run = 0; els[i].classList.add('bad', 'shake'); sfx('bad'); cd.add(-g.cost); if (g.hold) { ctx.hud({ score: n }); whyCard(ctx, cd, g.why(q, i), next); if (g.shown) g.shown(q); return; } const w = $('.qwhy', ctx.stage); if (w && g.why) { w.innerHTML = g.why(q); w.classList.add('on'); } }
     ctx.hud({ score: n });
     ctx.later(next, ok ? g.ok || 420 : g.wait || 1400);
   };
@@ -474,7 +814,265 @@ GAMES.push(
       ctx.stage.onpointerup = ctx.stage.onpointercancel = () => { from = null; };
     },
   },
+  {
+    id: 'odd', name: 'Odd One Out', tag: 'Logic', cat: 'logic', color: '#c77dff', icon: 'odd', unit: 'right',
+    blurb: 'Three numbers have something in common. Which one does not fit?',
+    modes: ['Even, odd and the 5 times table', 'All times tables and last digits', 'Squares, primes and harder tables', 'Digit sums and bigger numbers'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [60, 75, 90, 90][ctx.d], cost: 4, ok: 380, hold: true, make: last => makeOdd(ctx.d, last),
+        why: q => `<p class="yes">${icon('check', 16)}<span><b>${q.three.join(', ')}</b> ${q.say}. <b>${q.odd}</b> does not fit.</span></p>`,
+        draw: q => `<div class="cubew oddw"><div class="qcap">Which number does not fit?</div><div class="opts4">${q.nums.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'deal', name: 'Best Deal', tag: 'Real life', cat: 'num', color: '#3ddc97', icon: 'tag', unit: 'right',
+    blurb: 'Two offers in the shop. Which one is cheaper for one piece?',
+    modes: ['Whole dollars, small packs', 'Half dollars', 'Dimes and bigger packs', 'Big packs, close prices'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [60, 75, 90, 120][ctx.d], cost: 4, ok: 380, wait: 2100, make: last => makeDeal(ctx.d, last),
+        why: q => `<span>${q.o.map(x => `${dealMoney(x.p)} ÷ ${x.n} = <b>${dealMoney(x.u)}</b> each`).join(' · ')}</span>`,
+        keys: e => e.key === 'ArrowLeft' || e.key === '1' ? 0 : e.key === 'ArrowRight' || e.key === '2' ? 1 : -1,
+        draw: q => `<div class="cubew dealw"><div class="qcap">Which is the better deal?${tx(' Use ← and →', '')}</div><div class="opts2">${q.o.map((x, i) => `<button class="opt" data-act="pick" data-i="${i}"><small>${x.n} ${x.n === 1 ? q.thing.replace(/s$/, '') : q.thing}</small><b>${dealMoney(x.p)}</b></button>`).join('<span class="cmp-or">or</span>')}</div><div class="qwhy"></div></div>`,
+      });
+    },
+  },
+  {
+    id: 'machine', name: 'Number Machine', tag: 'Logic', cat: 'num', color: '#4da3ff', icon: 'machine', unit: 'right',
+    blurb: 'A number goes in, another comes out. Find out what the machine does.',
+    modes: ['One step: plus, minus or times', 'Two steps: times, then plus', 'Times itself, and bigger steps', 'Tricky machines'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [75, 90, 120, 120][ctx.d], cost: 5, ok: 420, hold: true, make: last => makeMachine(ctx.d, last),
+        why: q => `<p class="yes">${icon('check', 16)}<span>The machine does <b>${q.say}</b>. So ${q.x} becomes <b>${q.a}</b>.</span></p>`,
+        draw: q => `<div class="cubew mchw">${machineHTML(q.pairs, q.x)}<div class="opts4">${q.options.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'change', name: 'Right Change', tag: 'Real life', cat: 'num', color: '#ffc857', icon: 'coin', unit: 'right',
+    blurb: 'You pay in the shop. How much money do you get back?',
+    modes: ['Whole dollars', 'Quarters, from $10 or $20', 'Any price, from $20 or $50', 'Every cent, from $50 or $100'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [60, 75, 90, 120][ctx.d], cost: 4, ok: 380, hold: true, make: last => makeChange(ctx.d, last),
+        why: q => `<p class="yes">${icon('check', 16)}<span>Count up from the bill. ${q.why}</span></p>`,
+        draw: q => `<div class="cubew chw"><div class="qcap">How much change do you get?</div><div class="chg"><div><small>The bill</small><b>${dealMoney(q.bill)}</b></div><i>${icon('right', 20)}</i><div class="pay"><small>You pay with</small><b>${dealMoney(q.pay)}</b></div></div><div class="opts4">${q.options.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${dealMoney(o)}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'clock', name: 'Time Jump', tag: 'Real life', cat: 'num', color: '#ff9f6b', icon: 'clock', unit: 'right',
+    blurb: 'What time is it later? How long does it take? Count with hours and minutes.',
+    modes: ['Whole and half hours', 'Minutes over the full hour', 'Hours and minutes, later and earlier', 'Every minute, and how long it takes'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [60, 75, 90, 120][ctx.d], cost: 4, ok: 380, hold: true, make: last => makeClock(ctx.d, last),
+        why: q => `<p class="yes">${icon('check', 16)}<span>${q.why}</span></p>`,
+        draw: q => `<div class="cubew clkw"><div class="qcap">${q.kind === 'long' ? 'How long is that?' : q.kind === 'later' ? 'What time is it then?' : 'What time was it then?'}</div><div class="clk">${q.kind === 'long' ? `<b>${clockT(q.t)}</b><i>${icon('right', 22)}</i><b>${clockT(q.e)}</b>` : `<b>${clockT(q.t)}</b><span>${q.kind === 'later' ? '+' : '−'} ${clockJ(q.j)}</span>`}</div><div class="opts4${q.kind === 'long' ? ' wide' : ''}">${q.opts.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'way', name: 'Which Way', tag: 'Focus', cat: 'focus', color: '#5ad1e6', icon: 'compass', unit: 'right',
+    blurb: 'You turn right, left and around. Where do you face at the end?',
+    modes: ['Two or three turns, from North', 'Three turns, also turn around', 'Four turns, from any side', 'Five or six turns'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [60, 60, 75, 90][ctx.d], cost: 4, ok: 380, hold: true, make: last => makeWay(ctx.d, last),
+        why: q => `<p class="yes">${icon('check', 16)}<span>${q.path.map((v, i) => i === q.path.length - 1 ? `<b>${WAY_DIRS[v]}</b>` : WAY_DIRS[v]).join(' → ')}</span></p>`,
+        keys: e => ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(e.key),
+        draw: q => `<div class="cubew wayw"><div class="qcap">Where do you face at the end?${tx(' Use the arrow keys', '')}</div><div class="trn"><span class="trn-s">You face <b>${WAY_DIRS[q.from]}</b></span>${q.turns.map(t => `<span class="trn-t">${icon(WAY_TURNS[t][2], 17)}${WAY_TURNS[t][1]}</span>`).join('')}</div>
+          <div class="way4">${WAY_DIRS.map((n, i) => `<button class="opt w${i}" data-act="pick" data-i="${i}"><b>${n}</b></button>`).join('')}<span class="way-me" style="--turn:${q.from * 90}deg">${icon('north', 26)}</span></div></div>`,
+      });
+    },
+  },
+  {
+    id: 'balance', name: 'Balance', tag: 'Logic', cat: 'logic', color: '#f78fb3', icon: 'scales', unit: 'right',
+    blurb: 'You know what the shapes weigh. Which side of the scales goes down?',
+    modes: ['Circles and triangles', 'A triangle can weigh 3 circles', 'Three shapes', 'Four shapes'],
+    start(ctx) {
+      quickGame(ctx, {
+        secs: [60, 75, 90, 120][ctx.d], cost: 4, ok: 720, hold: true, make: last => makeBalance(ctx.d, last),
+        why: q => `<p class="yes">${icon('check', 16)}<span class="bal-w">${balWhy(q)}</span></p>`,
+        keys: e => e.key === 'ArrowLeft' || e.key === '1' ? 0 : e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === '2' ? 1 : e.key === 'ArrowRight' || e.key === '3' ? 2 : -1,
+        draw: q => `<div class="cubew balw"><div class="qcap">Which side is heavier?${tx(' Use ← ↓ →', '')}</div>${balFacts(q.facts)}${balHTML(q.L, q.R)}<div class="opts3">${['Left', 'Same', 'Right'].map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'rain', name: 'Number Rain', tag: 'Speed', cat: 'focus', color: '#6ea8ff', icon: 'drop', unit: 'right',
+    blurb: 'Numbers fall down. Tap the ones that fit the rule before they reach the ground.',
+    modes: ['Even, odd, bigger, smaller', 'Times tables', 'Small sums that make a number', 'Harder sums, bigger numbers'],
+    start(ctx) {
+      const cfg = RAIN_CFG[ctx.d];
+      let wave = null, queue = [], live = [], lives = 3, score = 0, taps = 0, missed = 0, t = 0, nextAt = 0.7, at = performance.now(), over = false, hold = 0, waves = 0;
+      const newWave = () => { wave = ctx.make(() => makeRain(ctx.d, wave)); queue = wave.drops.slice(); waves++; };
+      newWave();
+      const finish = () => { if (over) return; over = true; cd.stop(); ctx.later(() => ctx.end({ score, answered: taps + missed, correct: score, stats: [['Right taps', score], ['Missed', missed], ['Wrong taps', taps - score]] }), lives <= 0 ? 1200 : 350); };
+      const cd = ctx.countdown(RAIN_SECS, finish);
+      ctx.stage.innerHTML = `<div class="rainw"><div class="rain-rule"></div><div class="nrain"><div class="rain-floor"></div>${tx([0, 1, 2, 3].map(i => `<i class="rain-k" style="left:${14 + i * 24}%">${i + 1}</i>`).join(''), '')}</div><div class="rain-say"></div></div>`;
+      const F = $('.nrain', ctx.stage), ruleEl = $('.rain-rule', ctx.stage), sayEl = $('.rain-say', ctx.stage);
+      const showRule = () => { ruleEl.innerHTML = wave.sum ? `Tap what makes <b>${wave.say}</b>` : `Tap what is <b>${wave.say}</b>`; ruleEl.classList.remove('new'); void ruleEl.offsetWidth; ruleEl.classList.add('new'); if (waves > 1) sfx('pop'); };
+      const hud = () => ctx.hud({ lives, score, label: 'right' });
+      const say = (html, cls) => { sayEl.className = 'rain-say ' + cls; sayEl.innerHTML = html; hold = t + 2.6; };
+      const lose = () => { lives--; hud(); sfx('bad'); F.classList.remove('hit'); void F.offsetWidth; F.classList.add('hit'); if (lives <= 0) finish(); };
+      const drop = dr => { live = live.filter(x => x !== dr); dr.gone = true; const el = dr.el; ctx.later(() => el.remove(), 420); };
+      ctx.acts.drop = el => {
+        const dr = live.find(x => x.el === el); if (over || !dr || dr.gone) return;
+        taps++; drop(dr);
+        if (dr.good) { score++; sfx('ok', Math.min(score, 8)); el.classList.add('pop'); hud(); } else { el.classList.add('bad'); say(rainWhy(wave, dr, true), 'no'); lose(); }
+      };
+      F.addEventListener('pointerdown', e => { const b = e.target && e.target.closest && e.target.closest('.drop'); if (b) ctx.acts.drop(b); });   // a tap counts when the finger goes down: the number may have moved on when it lifts
+      ctx.keys = e => { const i = '1234'.indexOf(e.key); if (i < 0 || e.key.length !== 1) return false; const dr = live.filter(x => x.lane === i).sort((a, b) => b.y - a.y)[0]; if (dr) ctx.acts.drop(dr.el); return true; };
+      ctx.every(() => {
+        if (over) return;
+        const now = performance.now(), dt = Math.min(Math.max(0, now - at) / 1000, 0.1); at = now; t += dt;
+        const H = F.clientHeight || 360, fast = Math.max(0.72, 1 - (waves - 1) * 0.05);
+        if (hold && t > hold) { hold = 0; sayEl.innerHTML = ''; }
+        if (!queue.length && !live.length) { newWave(); showRule(); nextAt = t + 1; }                       // the rule only changes when the sky is empty
+        if (queue.length && t >= nextAt) {
+          const dr = queue.shift(), el = document.createElement('button');
+          el.className = 'drop' + (wave.sum ? ' sum' : ''); el.dataset.act = 'drop'; el.tabIndex = -1; el.textContent = dr.t; el.style.left = 14 + dr.lane * 24 + '%';
+          F.appendChild(el); live.push(Object.assign({ el, y: -56 }, dr)); nextAt = t + cfg.gap * fast;
+        }
+        const v = (H + 56) / (cfg.fall * fast);
+        for (const dr of live.slice()) {
+          dr.y += v * dt; dr.el.style.transform = `translate(-50%, ${dr.y.toFixed(1)}px)`;
+          if (dr.y >= H - 58) { drop(dr); if (dr.good) { missed++; dr.el.classList.add('miss'); say(rainWhy(wave, dr, false), 'miss'); lose(); } else dr.el.classList.add('fade'); }
+        }
+      }, 16);
+      ctx.clocks.push({ on: () => !over, stop() {}, start() { at = performance.now(); } });
+      showRule(); hud();
+    },
+  },
+  {
+    id: 'shop', name: 'Price Tags', tag: 'Memory', cat: 'mem', color: '#7ee0a1', icon: 'receipt', unit: 'right',
+    blurb: 'Look at the prices. Then they hide, and you answer the questions from memory.',
+    modes: ['3 things. What did it cost?', '4 things. Add two prices', '5 things. Add, take away, change', '6 things and bigger prices'],
+    start(ctx) {
+      const cfg = SHOP_CFG[ctx.d], lists = [];
+      for (let i = 0; i < SHOP_LISTS; i++) lists.push(ctx.make(() => makeTags(ctx.d, lists[i - 1])));
+      let li = -1, qi = 0, score = 0, tries = 0, lock = true, L = null, tok = 0, phase = '';
+      const head = () => `List ${li + 1} of ${SHOP_LISTS}`, hud = () => ctx.hud({ score, label: 'right' });
+      const ask = () => {
+        const q = L.qs[qi]; lock = false; phase = 'ask';
+        ctx.stage.innerHTML = `<div class="shopw">${shopPaper(L.items, head(), false)}<div class="shop-q">${q.t}</div><div class="opts4 ${q.names ? 'wide' : ''} n${q.options.length}">${q.options.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div><div class="qwhy"></div></div>`;
+      };
+      const hide = () => { tok++; sfx('pop'); ask(); };
+      const nextList = () => {
+        li++; if (li >= SHOP_LISTS) { phase = 'over'; ctx.end({ score, answered: tries, correct: score, stats: [['Right', `${score}/${tries}`], ['Lists', SHOP_LISTS]] }); return; }
+        L = lists[li]; qi = 0; lock = true; phase = 'show'; const my = ++tok, ms = Math.round(cfg.n * cfg.per * 1000);
+        ctx.stage.innerHTML = `<div class="shopw">${shopPaper(L.items, head(), true)}<div class="shop-bar"><i style="animation-duration:${ms}ms"></i></div><div class="shop-q dim">Remember the prices. Then they hide.</div><button class="btn primary" data-act="ready">I know them ${kbd('Enter')}</button></div>`;
+        hud(); ctx.later(() => { if (my === tok && phase === 'show') hide(); }, ms);
+      };
+      const choose = i => {
+        const q = L && L.qs[qi], els = $$('.opt', ctx.stage); if (phase !== 'ask' || lock || !q || i < 0 || i >= els.length) return;
+        lock = true; tries++; const ok = i === q.answer; els[q.answer].classList.add('ok');
+        if (ok) { score++; sfx('ok', Math.min(score, 8)); }
+        else {
+          els[i].classList.add('bad', 'shake'); sfx('bad');
+          const w = $('.qwhy', ctx.stage); w.innerHTML = `<span>${q.why}</span>`; w.classList.add('on');
+          $$('.rc-r', ctx.stage).forEach((r, k) => { if (q.show.includes(k)) { r.classList.remove('hid'); r.classList.add('shown'); $('b', r).textContent = '$' + L.items[k].p; } });
+        }
+        hud();
+        ctx.later(() => { qi++; if (qi >= L.qs.length) nextList(); else ask(); }, ok ? 520 : 2600);
+      };
+      ctx.acts.pick = el => choose(+el.dataset.i);
+      ctx.acts.ready = () => { if (phase === 'show') hide(); };
+      ctx.keys = e => { if (phase === 'show' && e.key === 'Enter') { hide(); return true; } if (/^[1-4]$/.test(e.key)) { choose(+e.key - 1); return true; } return false; };
+      nextList();
+    },
+  },
+  {
+    id: 'dice', name: 'Dice Flash', tag: 'Memory', cat: 'mem', color: '#ff8f70', icon: 'dice', unit: 'right',
+    blurb: 'Dice show for a moment, then the dots hide. What do they add up to?',
+    modes: ['3 dice', '4 dice', '5 dice. The red one is taken away', '6 dice. Two red ones are taken away'],
+    start(ctx) {
+      const red = DICE_CFG[ctx.d].red;
+      quickGame(ctx, {
+        secs: [60, 60, 75, 75][ctx.d], cost: 3, ok: 480, wait: 2000, make: last => makeDice(ctx.d, last),
+        why: q => `<span>${q.why}</span>`,
+        draw: q => `<div class="dicew"><div class="qcap">Add the dice.${red ? ` Take the red ${red > 1 ? 'ones' : 'one'} away.` : ''}</div>${diceHTML(q.dice, q.ms)}<div class="qwhy"></div><div class="opts4">${q.options.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'nline', name: 'Number Line', tag: 'Number sense', cat: 'num', color: '#b79cff', icon: 'ruler', unit: 'right',
+    blurb: 'A number and an empty line. Tap the line where the number is. Close enough counts.',
+    modes: ['A line from 0 to 100', 'A line from 0 to 1000', 'Fractions, decimals and percent', 'Lines that start anywhere'],
+    start(ctx) {
+      let q = null, n = 0, tries = 0, lock = true, miss = 0, run = 0, cur = -1;
+      const cd = ctx.countdown([60, 60, 75, 75][ctx.d], () => ctx.end({ score: n, answered: tries, correct: n, stats: [...secsLeftStats(n, tries), ['Average miss', tries ? `${Math.round(miss / tries * 100)}%` : '-']] }));
+      const next = () => { q = ctx.make(() => makeNLine(ctx.d, q)); lock = false; cur = -1; ctx.stage.innerHTML = nlineHTML(q); };
+      const put = i => {
+        if (lock || !(i >= 0 && i <= NLINE_N)) return;
+        lock = true; tries++;
+        const off = Math.abs(i / NLINE_N - q.f), ok = off <= q.tol + 1e-9, L = $('.nl', ctx.stage); miss += off;
+        L.classList.add('done', ok ? 'ok' : 'no');
+        L.insertAdjacentHTML('beforeend', `<i class="nl-z" style="left:${((q.f - q.tol) * 100).toFixed(2)}%;width:${(q.tol * 200).toFixed(2)}%"></i><i class="nl-m you" style="left:${i}%"></i><i class="nl-m true" style="left:${(q.f * 100).toFixed(2)}%"><b>${q.t}</b></i>`);
+        $('.nl-say', ctx.stage).innerHTML = off <= 0.015 ? '<b class="g">Spot on!</b>' : ok ? `<b class="g">Close enough.</b> Off by ${nlineOff(q, off)}.` : `<b class="r">Too far.</b> Off by ${nlineOff(q, off)}. The green part counts.`;
+        if (ok) { n++; run++; sfx('ok', Math.min(run, 8)); } else { run = 0; sfx('bad'); cd.add(-3); }
+        ctx.hud({ score: n }); ctx.later(next, ok ? 900 : 1900);
+      };
+      ctx.acts.put = el => put(+el.dataset.i);
+      ctx.keys = e => {                                                       // arrow keys move a marker, Enter sets it
+        const step = { ArrowLeft: -2, ArrowRight: 2, ArrowDown: -10, ArrowUp: 10 }[e.key];
+        if (step && !lock) { cur = Math.max(0, Math.min(NLINE_N, (cur < 0 ? 50 : cur) + step)); const L = $('.nl', ctx.stage); let c = $('.nl-c', L); if (!c) { L.insertAdjacentHTML('beforeend', '<i class="nl-m nl-c"></i>'); c = $('.nl-c', L); } c.style.left = cur + '%'; return true; }
+        if ((e.key === 'Enter' || e.key === ' ') && cur >= 0 && !lock) { put(cur); return true; }
+        return false;
+      };
+      ctx.hud({ score: 0, label: 'right' });
+      next();
+    },
+  },
+  {
+    id: 'crowd', name: 'How Many?', tag: 'Number sense', cat: 'num', color: '#5fd4c4', icon: 'crowd', unit: 'right',
+    blurb: 'Dots show for a moment. No time to count: about how many were there?',
+    modes: ['8 to 16 dots', '14 to 30 dots', 'Two colors. Only the yellow ones count', 'Two colors, up to 48 yellow dots'],
+    start(ctx) {
+      const two = CROWD_CFG[ctx.d].other;
+      quickGame(ctx, {
+        secs: 60, cost: 3, ok: 480, wait: 2000, make: last => makeCrowd(ctx.d, last),
+        why: q => `<span>${q.why}</span>`,
+        draw: q => `<div class="crowdw"><div class="qcap">${two ? 'How many <b class="cy">yellow</b> dots?' : 'How many dots?'}</div>${crowdHTML(q)}<div class="qwhy"></div><div class="opts4">${q.options.map((o, i) => `<button class="opt" data-act="pick" data-i="${i}"><b>${o}</b></button>`).join('')}</div></div>`,
+      });
+    },
+  },
+  {
+    id: 'partner', name: 'Number Partners', tag: 'Head sums', cat: 'num', color: '#ff9fd0', icon: 'mates', unit: 'pairs',
+    blurb: 'Tap two numbers that make the target together. Clear the board, then comes the next one.',
+    modes: ['Make 20', 'Make 100, in steps of 5', 'Make 100, any numbers', 'Make 1000'],
+    start(ctx) {
+      let q = null, n = 0, tries = 0, sel = -1, lock = true, run = 0, boards = 0, left = 0;
+      const cd = ctx.countdown(60, () => ctx.end({ score: n, answered: tries, correct: n, stats: [...secsLeftStats(n, tries), ['Boards cleared', boards]] }));
+      const el = i => $(`.mate[data-i="${i}"]`, ctx.stage), say = h => { const e = $('.mate-say', ctx.stage); if (e) e.innerHTML = h; };
+      const next = () => { q = ctx.make(() => makePartner(ctx.d, q)); sel = -1; left = q.tiles.length; lock = false; ctx.stage.innerHTML = partnerHTML(q); };
+      ctx.acts.mate = b => {
+        const i = +b.dataset.i; if (lock || !(i >= 0 && i < q.tiles.length) || b.classList.contains('gone')) return;
+        if (sel < 0) { sel = i; b.classList.add('on'); sfx('key'); return; }
+        if (sel === i) { sel = -1; b.classList.remove('on'); return; }
+        const a = q.tiles[sel], c = q.tiles[i], A = el(sel); tries++;
+        if (a + c === q.t) {
+          n++; run++; left -= 2; sfx('ok', Math.min(run, 8)); [A, b].forEach(e => { e.classList.remove('on'); e.classList.add('gone'); e.disabled = true; });
+          say(`<b class="g">${a} + ${c} = ${q.t}</b>`); ctx.hud({ score: n }); sel = -1;
+          if (!left) { boards++; lock = true; ctx.later(next, 520); }
+        } else {
+          run = 0; sfx('bad'); cd.add(-3); lock = true; [A, b].forEach(e => { e.classList.remove('on'); e.classList.add('no'); });
+          say(`<b class="r">${a} + ${c} = ${a + c}</b>, not ${q.t}.`);
+          ctx.later(() => { [A, b].forEach(e => e.classList.remove('no')); sel = -1; lock = false; }, 700);
+        }
+      };
+      ctx.hud({ score: 0, label: 'pairs' });
+      next();
+    },
+  },
 );
+
+/* the games that came with 3.0: the games page shows them first, until each was played once */
+const NEW_GAMES = ['rain', 'shop', 'dice', 'nline', 'partner', 'crowd', 'balance', 'odd', 'machine', 'deal', 'change', 'clock', 'way'];
 
 /* ---------- stars for the mind games: what one, two and three stars take, for every difficulty ---------- */
 const GOALS = {
@@ -514,6 +1112,19 @@ const GOALS = {
   track:    [[3, 6, 10], [3, 6, 9], [2, 4, 7], [1, 3, 6]],
   arrows:   [[35, 50, 65], [30, 42, 55], [22, 32, 42], [16, 25, 34]],
   switch:   [[20, 30, 42], [18, 28, 38], [15, 24, 33], [12, 20, 28]],
+  odd:      [[5, 9, 13], [5, 9, 13], [4, 7, 11], [3, 6, 9]],
+  deal:     [[6, 10, 14], [5, 9, 13], [4, 7, 11], [3, 6, 9]],
+  machine:  [[5, 9, 13], [4, 7, 11], [3, 6, 9], [2, 4, 7]],
+  change:   [[5, 9, 13], [5, 8, 12], [4, 7, 10], [3, 6, 9]],
+  clock:    [[5, 9, 13], [5, 8, 12], [4, 7, 10], [3, 5, 8]],
+  way:      [[6, 11, 16], [5, 9, 13], [5, 8, 12], [4, 7, 10]],
+  balance:  [[6, 10, 15], [5, 9, 13], [4, 7, 11], [3, 6, 9]],
+  rain:     [[8, 14, 20], [9, 16, 23], [6, 10, 15], [6, 10, 15]],
+  shop:     [[7, 10, 12], [7, 10, 12], [6, 9, 11], [5, 8, 11]],
+  dice:     [[7, 11, 15], [6, 10, 14], [6, 10, 14], [5, 8, 12]],
+  nline:    [[7, 11, 15], [7, 11, 15], [6, 10, 14], [6, 10, 13]],
+  crowd:    [[7, 11, 15], [6, 10, 14], [6, 9, 13], [5, 8, 12]],
+  partner:  [[10, 16, 22], [9, 14, 20], [7, 11, 15], [6, 9, 13]],
 };
 const scoreStars = (id, d, score) => GOALS[id][d].filter(x => score >= x).length;
 /* stars of one game, of all its difficulties together (at most 12) */

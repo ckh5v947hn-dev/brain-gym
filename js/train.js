@@ -159,6 +159,11 @@ const Badges = {
       digits: Math.max(0, ...((s.games.memory || {}).best || []).slice(0, 3)),
       echo: ((s.games.echo || {}).best || [])[1] || 0,
       hunt: Math.max(0, ...((s.games.hunt || {}).best || [])),
+      /* what came with 3.0 (these files are not in every test, so each one is asked for first) */
+      spotTop: typeof Spot === 'undefined' ? 0 : Math.max(Spot.best(0), Spot.best(1), Spot.best(2)), spots: typeof Spot === 'undefined' ? 0 : Spot.found(),
+      mine: typeof Mine === 'undefined' ? 0 : Mine.count(), rating: typeof Rate === 'undefined' || !Rate.ready() ? 0 : Rate.top(),
+      newGames: typeof NEW_GAMES === 'undefined' ? 0 : NEW_GAMES.filter(id => (s.games[id] || {}).plays > 0).length,
+      rain: Math.max(0, ...((s.games.rain || {}).best || [])),
     };
   },
   list: [
@@ -226,6 +231,13 @@ const Badges = {
     { id: 'riddle60', name: 'Riddle sage',    desc: 'Solve 60 riddles of the day', icon: 'key',    color: '#c79bff', k: 'riddles',  n: 60 },
     { id: 'kept',    name: 'It sticks',       desc: 'Still know 5 lessons after ten days', icon: 'clock', color: '#6ee7a8', k: 'kept', n: 5 },
     { id: 'games',   name: 'Explorer',        desc: 'Try every mind game',       icon: 'eye',      color: '#35d7e6', k: 'games',    n: 0 },     // n is set below
+    { id: 'spot6',   name: 'Sharp eye',       desc: 'Find all 6 mistakes in one round', icon: 'flag',  color: '#ff7a66', k: 'spotTop', n: 6 },
+    { id: 'spot50',  name: 'Proofreader',     desc: 'Find 50 mistakes',          icon: 'flag',     color: '#ff7a66', k: 'spots',    n: 50 },
+    { id: 'mine10',  name: 'Your own way',    desc: 'Solve 10 sums in your own steps', icon: 'right', color: '#35d7e6', k: 'mine', n: 10 },
+    { id: 'rate1',   name: 'Rated',           desc: 'Get your mind rating',      icon: 'target',   color: '#8f7bff', k: 'rating',   n: 1 },
+    { id: 'rate12',  name: 'Quick mind',      desc: 'Reach a mind rating of 1200', icon: 'bolt',   color: '#8f7bff', k: 'rating',   n: 1200 },
+    { id: 'newall',  name: 'Early bird',      desc: 'Try all 13 new games',      icon: 'star',     color: '#ffd166', k: 'newGames', n: 13 },
+    { id: 'rain20',  name: 'Rainmaker',       desc: 'Catch 20 in Number Rain',   icon: 'drop',     color: '#6ea8ff', k: 'rain',     n: 20 },
   ],
   /* every badge with how far along it is */
   all() {
