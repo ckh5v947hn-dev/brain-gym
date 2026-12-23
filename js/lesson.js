@@ -36,7 +36,7 @@ function openPages({ name, sub, color, steps, last: lastPage, onClose, careful }
   el.className = 'hw'; el.style.setProperty('--acc', color);
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `${sub}: ${name}`);
   const nb = s => String(s).replace(/(\d) ([×÷−+=]) (?=\d)/g, '$1\u00a0$2\u00a0');                       // a sum never breaks over two lines
-  let at = 0, got = [], say = '', mood = '', busy = false, timer = 0, L = null;
+  let at = 0, got = [], say = '', mood = '', busy = false, timer = 0, L = null, fresh = performance.now();      // fresh: when this page came up
   const step = () => steps[at], asks = s => !!(s && s.ask), need = s => s.ok || s.any.slice(0, 1);
   const solved = () => { const s = step(); return !asks(s) || (s.any ? got.length > 0 : got.length === s.ok.length); };
   const pic = first => { const s = step(); $('.hpic', el).innerHTML = s.pic(got, first); $$('.ho .hc', el).forEach(x => x.classList.toggle('won', got.includes(x.dataset.h))); };      // the picked answers turn green
@@ -71,12 +71,13 @@ function openPages({ name, sub, color, steps, last: lastPage, onClose, careful }
     } else { pic(true); talk(); }
     el.scrollTop = 0; $('.hwm', el).scrollTop = 0;
   };
-  const move = k => { const to = clamp(at + k, 0, N); if (to === at) return; at = to; sfx('key'); draw(); };
+  const move = k => { const to = clamp(at + k, 0, N); if (to === at) return; at = to; fresh = performance.now(); sfx('key'); draw(); };
   const right = () => { say = ''; mood = ''; pic(); talk(); if (solved()) { const w = $('.hpic', el); w.classList.remove('pop'); void w.offsetWidth; w.classList.add('pop'); } };
   const acts = {
     'h-close': () => shut(),
     'h-back': () => move(-1),
     'h-next': () => {
+      if (!window.__TEST__ && performance.now() - fresh < 350) return;                       // a double click on Next: the second click must not act on the page that just came (skip it, or press Show me)
       if (at === N) { const f = L.onEnd; closeModal(true); if (f) f(); return; }
       if (solved()) { move(1); return; }
       clearTimeout(timer); busy = false; helped.add(at); got = need(step()).slice(); sfx('pop'); right();      // Show me

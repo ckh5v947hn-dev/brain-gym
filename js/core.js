@@ -31,6 +31,7 @@ const Store = {
       recent: [],                                                 // games played last, newest first (this device only)
       hist: {},                                                   // { 'game:difficulty': the last 12 scores } (this device only)
       duels: [],                                                  // challenges with friends, newest first, see duel.js (this device only)
+      asked: [],                                                  // the last sums typed into Ask any sum, newest first (this device only)
       epoch: 0,                                                   // goes up at every reset, so a reset reaches the other devices
       sync: null,                                                 // { on, code, id, others, at } once sync was switched on
     };
@@ -48,7 +49,8 @@ const Store = {
         b[k] = (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k])) ? Object.assign(b[k], d[k]) : d[k];
       }
     }
-    for (const k of ['mistakes', 'seen', 'recent', 'duels']) if (!Array.isArray(b[k])) b[k] = [];
+    for (const k of ['mistakes', 'seen', 'recent', 'duels', 'asked']) if (!Array.isArray(b[k])) b[k] = [];
+    b.asked = b.asked.filter(s => typeof s === 'string' && s.length > 0 && s.length <= 14).slice(0, 8);
     for (const k of ['marks', 'topics', 'hist', 'log', 'coach']) if (!b[k] || typeof b[k] !== 'object' || Array.isArray(b[k])) b[k] = {};
     for (const k of Object.keys(b.open)) if (k < dayPlus(-7) || k.startsWith('free:') || !b.open[k] || !b.open[k].s) delete b.open[k];
     for (const k of Object.keys(b.log)) if (k < dayPlus(-15) || !b.log[k] || !b.log[k].t || !b.log[k].g) delete b.log[k];

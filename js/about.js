@@ -17,7 +17,10 @@ const About = (() => {
     return l[0] > 0 && new Set(l).size === 4 ? { options: l, answer: slot } : null;
   };
   const times = (est, a) => { const f = [0.5, 0.75, 1, 1.5, 2, 3], at = R(0, 2), l = f.slice(at, at + 4).map(k => tidy(est * k)); return l.includes(est) && l.every(Number.isInteger) ? { options: l, answer: l.indexOf(est) } : null; };
+  /* the hard round: four answers that lie close together, about 6% apart */
+  const tight = est => { const want = est * 0.06, p = 10 ** Math.floor(Math.log10(want)), m = want / p; return spread(est, tidy((m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p)); };
   const KINDS = {
+    price() { const n = pick([3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 20]), P = R(2, 12), c = tidy(P + pick([-0.1, -0.05, 0.05, 0.1])); return { t: `${n} × ${c.toFixed(2)}`, a: tidy(n * c), r: `${n} × ${P}`, est: n * P, o: times }; },
     plus() { const A = R(2, 8) * 100, B = R(1, 7) * 100, a = off(A, 38), b = off(B, 38); return { t: `${a} + ${b}`, a: a + b, r: `${A} + ${B}`, est: A + B, o: e => spread(e, 100) }; },
     minus() { const B = R(1, 6) * 100, A = B + R(2, 5) * 100, a = off(A, 38), b = off(B, 38); return { t: `${a} − ${b}`, a: a - b, r: `${A} − ${B}`, est: A - B, o: e => spread(e, 100) }; },
     times() {
@@ -33,17 +36,17 @@ const About = (() => {
   };
   /* the closest one must be closest by far: the gap to the exact answer is less than a third of the gap of the next one */
   const clear = (q, by = 3) => { const d = q.options.map(o => Math.abs(o - q.a)), mine = d[q.answer]; return d.every((x, i) => i === q.answer || x > mine * by); };
-  const make = kind => {
+  const make = (kind, hard) => {
     for (let i = 0; i < 4000; i++) {
       const g = KINDS[kind](); if (!g) continue;
-      const o = g.o(g.est, g.a); if (!o) continue;
+      const o = hard ? tight(g.est) : g.o(g.est, g.a); if (!o || o.options.some(v => Steps.dp(v) > 1)) continue;
       const q = { kind, t: g.t, a: g.a, r: g.r, est: g.est, ...o };
       if (sameNum(String(q.a), q.est) || !clear(q) || Math.abs(q.est - q.a) > q.a * 0.15) continue;                // a sum that is round already is no rough answer
       return q;
     }
-    return make('plus');
+    return make('plus', hard);
   };
-  const round = () => shuffle(['plus', 'minus', 'times', 'times', 'div', 'div', 'pct', 'pct', 'dec', pick(['plus', 'minus'])]).map(make);
+  const round = hard => shuffle(['plus', 'minus', 'times', 'price', 'div', 'div', 'pct', 'pct', 'dec', pick(['plus', 'minus', 'times'])]).map(k => make(k, !!hard));
 
   /* ---------- the lessons ---------- */
   /* which of these is closest to the sum? */
@@ -120,6 +123,52 @@ const About = (() => {
           yes: `${M} × ${M} = ${M * M}. The exact answer is ${m1 * m2}. Only ${M * M - m1 * m2} off.`, no: `Here both numbers went the same way. Round ${m1} up and ${m2} down.`, prove: { kind: 'near', exact: m1 * m2, list: three.map(([x, y]) => x * y), right: M * M } },
       ];
     } },
+    /* ---------- real life (version 2.9) ---------- */
+    { id: 'shop', name: 'In the shop: is it enough?', text: 'Know the total before you pay.', make() {
+      const PR = [[4.95, 5], [11.9, 12], [7.9, 8], [2.95, 3], [14.8, 15], [8.95, 9], [5.9, 6], [19.9, 20], [3.1, 3], [6.05, 6], [9.2, 9], [12.1, 12]], money = v => v.toFixed(2);
+      const all = shuffle(PR.slice()), one = all.slice(0, 4), two = all.slice(4, 7), ex = l => tidy(l.reduce((t, x) => t + x[0], 0)), es = l => l.reduce((t, x) => t + x[1], 0), rs = l => l.map(x => x[1]).join(' + ');
+      const have = es(two) + pick([-4, -3, -2, 2, 3, 5]), enough = have >= es(two), T = R(12, 38), tot = tidy(T + pick([-0.2, -0.15, -0.05, 0.1, 0.15]));
+      return [
+        { t: 'Round each price to whole money.', p: 'Then the basket is a small plus sum. You know the total before you stand at the till.', pic: flow('4.95 + 11.90', '5 + 12', '17') },
+        near({ t: 'Four things in the basket.', p: 'Round each price, then add them one by one.', ask: 'About how much is the basket?', yes: `${rs(one)} = ${es(one)}. The exact total is ${money(ex(one))}.`, no: `Round each price: ${rs(one)}.` }, one.map(x => money(x[0])).join(' + '), ex(one), [es(one) - 10, es(one), es(one) + 10], es(one)),
+        { t: 'Is the money in your pocket enough?', p: `You have ${have} with you. Add up the basket roughly and compare.`, pic: () => sum(two.map(x => money(x[0])).join(' + ')) + pickOne([['no', 'Not enough'], ['yes', 'Enough']], 'wide'), ask: `Is ${have} enough for this basket?`, ok: [enough ? 'yes' : 'no'],
+          yes: `${rs(two)} = ${es(two)}. That is ${enough ? 'less' : 'more'} than ${have}.`, no: `Round each price and add: ${rs(two)}.`, prove: { kind: 'enough', exact: ex(two), have, right: enough ? 'yes' : 'no' } },
+        near({ t: 'The change.', p: `The total is ${money(tot)}. You pay with a 50 note. Round the total first.`, ask: 'About how much do you get back?', yes: `50 − ${T} = ${50 - T}. The exact change is ${money(50 - tot)}.`, no: `Round ${money(tot)} to ${T}. Then take it from 50.` }, `50 − ${money(tot)}`, tidy(50 - tot), [50 - T - 10, 50 - T, 50 - T + 10], 50 - T),
+      ];
+    } },
+    { id: 'cheaper', name: 'Which pack is cheaper?', text: 'Find the price of one piece.', make() {
+      const money = v => v.toFixed(2), pack = (k, E) => ({ k, E, p: tidy(k * E + pick([-0.1, -0.05, 0.05, 0.1])) }), say = o => `${o.k} for ${money(o.p)}`;
+      const one = pack(R(3, 8), R(2, 9)), ka = R(2, 5), a = pack(ka, R(3, 8)), b = pack(ka + R(1, 4), a.E + pick([-1, 1])), low = a.E < b.E ? 'a' : 'b';
+      const n = pick([6, 8, 12, 20]), E = R(2, 9), c = tidy(E + pick([-0.05, 0.05, -0.1]));
+      return [
+        { t: 'Find the price of one piece.', p: 'Round the price of the pack. Then divide by the number of pieces in it.', pic: flow('6 for 11.90', '12 ÷ 6', '2 each', 'about') },
+        near({ t: 'Your turn.', p: `Round ${money(one.p)} to ${one.k * one.E}. Then divide by ${one.k}.`, ask: 'About how much is one piece?', yes: `${one.k * one.E} ÷ ${one.k} = ${one.E}. The exact price of one is about ${money(one.p / one.k)}.`, no: `Work out ${one.k * one.E} ÷ ${one.k}.` }, say(one), one.p / one.k, [one.E - 1, one.E, one.E + 1], one.E),
+        { t: 'Two packs. The big one is not always the cheap one.', p: 'Find the price of one piece for each pack. Then compare.', pic: () => pickOne([['a', say(a)], ['b', say(b)]], 'wide'), ask: 'In which pack is one piece cheaper?', ok: [low],
+          yes: `${a.k * a.E} ÷ ${a.k} = ${a.E}, and ${b.k * b.E} ÷ ${b.k} = ${b.E}. So ${say(low === 'a' ? a : b)} is the better buy.`, no: `Work out both: ${a.k * a.E} ÷ ${a.k} and ${b.k * b.E} ÷ ${b.k}.`, prove: { kind: 'cheaper', a: a.p / a.k, b: b.p / b.k, right: low } },
+        near({ t: 'The other way round: many pieces.', p: `One piece costs ${money(c)}. Round it to ${E}.`, ask: `About how much are ${n} pieces?`, yes: `${n} × ${E} = ${n * E}. The exact price is ${money(n * c)}.`, no: `Work out ${n} × ${E}.` }, `${n} × ${money(c)}`, tidy(n * c), [n * E / 2, n * E, n * E * 2], n * E),
+      ];
+    } },
+    { id: 'travel', name: 'How far? How long?', text: 'Speed times time, with easy numbers.', make() {
+      const V = pick([50, 60, 80, 100, 120]), H = R(2, 5), early = H > 2 && R(0, 1), v = V + (early ? 1 : -1) * R(2, 4),          // a little under the hour goes with a little over the speed, so the rough answer lands close
+       hText = early ? `${H - 1} h 50 min` : `${H} h 10 min`, far = v * (H + (early ? -1 : 1) / 6);
+      const V2 = pick([50, 60, 80, 100]), H2 = R(2, 6), D2 = V2 * H2, d2 = D2 + pick([-1, 1]) * R(5, 12);
+      const L = R(5, 9), l = tidy(L + pick([-0.2, -0.1, 0.1, 0.2])), K = R(2, 6), km = K * 100 + pick([-1, 1]) * R(6, 14);
+      return [
+        { t: 'Distance is speed times time.', p: '96 km an hour for almost 3 hours: think 100 × 3. That is about 300 km.', pic: flow('96 km/h, 2 h 50', '100 × 3', '300 km') },
+        near({ t: 'How far do you get?', p: `You drive ${v} km an hour for ${hText}. Round both.`, ask: 'About how many km is that?', yes: `${V} × ${H} = ${V * H}. The exact answer is about ${Math.round(far)} km.`, no: `Work out ${V} × ${H}.` }, `${v} km/h for ${hText}`, far, [V * H / 2, V * H, V * H * 2], V * H),
+        near({ t: 'How long does it take?', p: `Find a friendly number near ${d2} that ${V2} goes into.`, ask: 'About how many hours is that?', yes: `${D2} ÷ ${V2} = ${H2}. The exact time is about ${(d2 / V2).toFixed(1)} hours.`, no: `${V2} × ${H2} = ${D2}. So use ${D2}.` }, `${d2} km at ${V2} km/h`, d2 / V2, [H2 - 1, H2, H2 + 1], H2),
+        near({ t: 'Fuel for a trip.', p: `The car needs ${l} litres for 100 km. The trip is ${km} km. That is about ${K} hundreds.`, ask: 'About how many litres is that?', yes: `${L} × ${K} = ${L * K}. The exact answer is about ${(l * km / 100).toFixed(1)} litres.`, no: `Work out ${L} × ${K}.` }, `${km} km, ${l} litres per 100 km`, l * km / 100, [L * K / 2, L * K, L * K * 2], L * K),
+      ];
+    } },
+    { id: 'year', name: 'A day, a month, a year', text: 'Small prices add up. See how much.', make() {
+      const money = v => v.toFixed(2), C = R(2, 6), c = tidy(C + pick([-0.1, -0.05, 0.1])), M = pick([8, 9, 11, 13, 15, 18, 20, 25]), m = tidy(M + pick([-0.01, -0.05, 0.05])), W = pick([10, 15, 20, 30, 40]), w = tidy(W + pick([-0.5, -0.25, 0.25, 0.5]));
+      return [
+        { t: 'Small prices add up over time.', p: 'A coffee for 3.90 every day: think 4 × 30. That is about 120 a month.', pic: flow('3.90 × 30', '4 × 30', '120') },
+        near({ t: 'From a day to a month.', p: `You spend ${money(c)} every day. Round it to ${C}. A month has about 30 days.`, ask: 'About how much is that in a month?', yes: `${C} × 30 = ${C * 30}. The exact answer is ${money(c * 30)}.`, no: `Work out ${C} × 30.` }, `${money(c)} × 30`, tidy(c * 30), [C * 15, C * 30, C * 60], C * 30),
+        near({ t: 'From a month to a year.', p: `${money(m)} is about ${M}. And ${M} × 12 is ${M} × 10 plus ${M} × 2.`, ask: 'About how much is that in a year?', yes: `${M * 10} + ${M * 2} = ${M * 12}. The exact answer is ${money(m * 12)}.`, no: `Work out ${M} × 10, then add ${M} × 2.` }, `${money(m)} × 12`, tidy(m * 12), [M * 6, M * 12, M * 24], M * 12),
+        near({ t: 'From a week to a year.', p: `You spend ${money(w)} a week. A year has 52 weeks. Think of ${W} × 50.`, ask: 'About how much is that in a year?', yes: `${W} × 50 = ${W * 50}. The exact answer is ${money(w * 52)}. A bit more, as 52 is more than 50.`, no: `Work out ${W} × 50. That is ${W} × 100, halved.` }, `${money(w)} × 52`, tidy(w * 52), [W * 25, W * 50, W * 100], W * 50),
+      ];
+    } },
   ];
 
   const key = id => 'ab:' + id;
@@ -128,7 +177,7 @@ const About = (() => {
     key, got: id => Store.markOf(key(id)) > 0,
     count: () => LESSONS.filter(l => Store.markOf(key(l.id)) > 0).length,
     next: () => LESSONS.find(l => !Store.markOf(key(l.id))) || null,
-    best: () => Store.markOf('ab:best'),
+    best: () => Store.markOf('ab:best'), hardBest: () => Store.markOf('ab:hard'), OPEN: 8,          // 8 of 10 in the quick round opens the hard one
     /* the line that shows the way: 20% of 400 = 80 */
     line: q => `${q.r} = <b>${fmt(q.est)}</b>`,
     exact: q => isDec(q.a, 2) ? `Exact: ${tidy(q.a)}` : `Exact: about ${q.a.toFixed(1)}`,

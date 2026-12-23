@@ -201,7 +201,7 @@ const TRICKS = [
     steps: [['4 + 3', '7'], ['4, then 7, then 3', '473']],
     more: 'Is the sum 10 or more? Carry the 1. 11 × 48: 4, 12, 8 makes 528.',
     why: '11 × 43 is 430 + 43.',
-    when: 'one number is 11', tip: 'Their sum goes in the middle', fam: '×', fit: x => x.op === '×' && has(x, 11),
+    when: 'one number is 11', tip: 'Their sum goes in the middle', fam: '×', fit: x => x.op === '×' && has(x, 11) && Number.isInteger(rest(x, 11)) && rest(x, 11) >= 10 && rest(x, 11) <= 99,
     gen: () => { const n = tryGen(() => R(12, 98), v => v % 10 !== 0); return Math.random() < 0.5 ? Q(`11 × ${n}`, 11 * n) : Q(`${n} × 11`, 11 * n); },
     way: x => { const n = rest(x, 11), t = Math.floor(n / 10), o = n % 10, s = t + o; return [[`${t} + ${o}`, s, s > 9 ? 'carry the 1' : 'this goes in the middle'], [`${s > 9 ? t + 1 : t}, then ${s % 10}, then ${o}`, n * 11]]; },
   },

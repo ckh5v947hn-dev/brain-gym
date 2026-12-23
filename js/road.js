@@ -32,8 +32,8 @@ const Road = {
   count() { return this.all().filter(it => this.ok(it)).length; },
   next() { return this.all().find(it => !this.ok(it)) || null; },
   /* rl:day holds today and how many lessons were known at the first look of today, in one number that only grows */
-  look() { const d = dayNo() + 1; if (Math.floor(Store.markOf('rl:day') / 200) !== d) Store.mark('rl:day', d * 200 + Math.min(199, this.count())); },
-  doneToday() { const m = Store.markOf('rl:day'); return Math.floor(m / 200) === dayNo() + 1 && this.count() > m % 200; },
+  look() { const d = dayNo() + 1; if (!stampIsToday(Math.floor(Store.markOf('rl:day') / 200))) Store.mark('rl:day', d * 200 + Math.min(199, this.count())); },
+  doneToday() { const m = Store.markOf('rl:day'); return stampIsToday(Math.floor(m / 200)) && this.count() > m % 200; },
   /* the part of the road around today: the last two that are known, then the next ones */
   near(n = 6) {
     const l = this.all(), at = l.findIndex(it => !this.ok(it)), from = at < 0 ? l.length : at, was = l.slice(0, from).filter(it => this.ok(it)).slice(-2), to = l.slice(from).filter(it => !this.ok(it)).slice(0, n);
@@ -52,12 +52,12 @@ const Know = {
   /* what comes back today, the longest wait first */
   due() { const d = dayNo() + 1; return Road.all().filter(it => Road.ok(it)).map(it => ({ it, on: this.dueDay(it) })).filter(x => x.on !== null && x.on <= d).sort((a, b) => a.on - b.on).map(x => x.it); },
   /* kd:n holds today and how many were asked today, in one number that only grows */
-  asked() { const m = Store.markOf('kd:n'); return Math.floor(m / 10) === dayNo() + 1 ? m % 10 : 0; },
+  asked() { const m = Store.markOf('kd:n'); return stampIsToday(Math.floor(m / 10)) ? m % 10 : 0; },
   today() { return this.due().slice(0, Math.max(0, this.MAX - this.asked())); },
   /* in how many days the next one comes back, or null */
   wait() { const d = dayNo() + 1, l = Road.all().filter(it => Road.ok(it)).map(it => this.dueDay(it)).filter(v => v !== null); return l.length ? Math.max(0, Math.min(...l) - d) : null; },
   /* still known: it moves on. Forgotten: the same wait once more. */
-  tick() { Store.mark('kd:n', (dayNo() + 1) * 10 + Math.min(9, this.asked() + 1)); },
+  tick() { const m = Store.markOf('kd:n'), d = stampIsToday(Math.floor(m / 10)) ? Math.floor(m / 10) : dayNo() + 1; Store.mark('kd:n', d * 10 + Math.min(9, this.asked() + 1)); },
   pass(it) { this.tick(); Store.mark(this.key(it), (dayNo() + 1) * 10 + Math.min(2, this.of(it).stage + 1)); Store.save(); },
   fail(it) { this.tick(); Store.mark(this.key(it), (dayNo() + 1) * 10 + this.of(it).stage); Store.save(); },
   kept() { return Road.all().filter(it => this.of(it).stage >= 2).length; },

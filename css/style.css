@@ -1303,3 +1303,103 @@ html.short:has(body.tabbed) { background: #0d1022; }
 .kn-i.bad > i { background: rgba(255, 209, 102, .18); color: var(--gold); } .kn-i:hover { border-color: var(--line); } .kn-i.next:hover { border-color: var(--acc); }
 @media (min-width: 1040px) { .also.n5, .also.n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 360px) { .rd .intro-badge { margin-top: 40px; } }
+
+/* ---------- 2.9: the hard round of About how much? ---------- */
+.mtest + .mtest { margin-top: 8px; } .mtest.shut { opacity: .62; } .mtest.shut b { color: var(--muted); }
+.ask-eg.mine .chip { border-color: color-mix(in srgb, var(--acc) 38%, transparent); } .ask-eg + .ask-eg { margin-top: 0; }
+@media (max-height: 620px) { .ask-eg.mine .chip:nth-of-type(n+3) { display: none; } }
+.ask-o { display: inline-flex; align-items: center; gap: 7px; align-self: center; padding: 7px 14px; border-radius: 999px; color: var(--acc); font-size: 14.5px; font-weight: 650; background: color-mix(in srgb, var(--acc) 9%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 26%, transparent); transition: background .15s, transform .12s; } .ask-o:active { transform: scale(.97); }
+@media (hover: hover) { .ask-o:hover { background: color-mix(in srgb, var(--acc) 16%, transparent); } }
+
+/* ---------- 2.9 polish: richer, calmer motion and a little more depth ----------
+   The keyframes only say where a thing comes from, so every element ends in its own style.
+   :where() keeps these rules weaker than every older rule: a thing that already moves keeps its own motion. */
+@keyframes riseIn { from { opacity: 0; transform: translateY(14px); } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(20px) scale(.965); } }
+@keyframes growX { from { transform: scaleX(0); } }
+@keyframes drift { from { transform: translate3d(-2%, -1.5%, 0) scale(1.03); } to { transform: translate3d(2.5%, 2%, 0) scale(1.1); } }
+@keyframes sheen { 0%, 64% { transform: translateX(-140%) skewX(-18deg); } 100% { transform: translateX(380%) skewX(-18deg); } }
+@keyframes okRing { from { box-shadow: 0 0 0 0 rgba(61, 220, 151, .5); } to { box-shadow: 0 0 0 16px rgba(61, 220, 151, 0); } }
+@keyframes floaty { 50% { transform: translateY(-4px); } }
+@keyframes breathe { 50% { opacity: .62; transform: scale(1.14); } }
+@keyframes flick { 50% { transform: scale(1.12) rotate(-5deg); } }
+@keyframes tabPop { from { transform: translateY(4px) scale(.78); } }
+
+/* the page comes in piece by piece. Only while the screen is new: #app gets .settled a second after a screen opens,
+   so a screen that only redraws itself later (a riddle after an answer) does not fly in again */
+:where(#app:not(.settled) .page) > :where(*) { animation: riseIn .5s cubic-bezier(.2, .8, .2, 1) backwards; }
+:where(#app:not(.settled) .page) > :where(:nth-child(2)) { animation-delay: 45ms; } :where(#app:not(.settled) .page) > :where(:nth-child(3)) { animation-delay: 90ms; } :where(#app:not(.settled) .page) > :where(:nth-child(4)) { animation-delay: 135ms; }
+:where(#app:not(.settled) .page) > :where(:nth-child(5)) { animation-delay: 180ms; } :where(#app:not(.settled) .page) > :where(:nth-child(6)) { animation-delay: 225ms; } :where(#app:not(.settled) .page) > :where(:nth-child(7)) { animation-delay: 270ms; }
+:where(#app:not(.settled) .page) > :where(:nth-child(n+8)) { animation-delay: 310ms; }
+:where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(*) { animation: riseIn .44s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: 40ms; }
+:where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(2)) { animation-delay: 66ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(3)) { animation-delay: 92ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(4)) { animation-delay: 118ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(5)) { animation-delay: 144ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(6)) { animation-delay: 170ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(7)) { animation-delay: 196ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(8)) { animation-delay: 222ms; } :where(#app:not(.settled)) :where(.also, .doors, .tiles, .games, .map-grid, .ll, .badges) > :where(:nth-child(n+9)) { animation-delay: 250ms; }
+
+/* start cards and end cards: the card lands, then its lines follow */
+:where(#app:not(.settled)) :where(.gintro, .res-card) { animation: cardIn .5s cubic-bezier(.2, .9, .3, 1.12) backwards; }
+:where(#app:not(.settled)) :where(.gintro, .res-card) > :where(*) { animation: riseIn .42s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: 50ms; }
+:where(#app:not(.settled)) :where(.gintro, .res-card) > :where(:nth-child(2)) { animation-delay: 90ms; } :where(#app:not(.settled)) :where(.gintro, .res-card) > :where(:nth-child(3)) { animation-delay: 130ms; } :where(#app:not(.settled)) :where(.gintro, .res-card) > :where(:nth-child(4)) { animation-delay: 170ms; }
+:where(#app:not(.settled)) :where(.gintro, .res-card) > :where(:nth-child(5)) { animation-delay: 210ms; } :where(#app:not(.settled)) :where(.gintro, .res-card) > :where(:nth-child(n+6)) { animation-delay: 250ms; }
+.gintro > .gicon.big, .res-card > .gicon.big { animation: floaty 4.6s ease-in-out .6s infinite; }
+#app:not(.settled) .gintro > .gicon.big, #app:not(.settled) .res-card > .gicon.big { animation: riseIn .42s cubic-bezier(.2, .8, .2, 1) 60ms backwards, floaty 4.6s ease-in-out .6s infinite; }
+
+/* bars fill up from the left */
+:where(#app:not(.settled)) :where(.dbar) > :where(i) { transform-origin: left center; animation: growX .9s cubic-bezier(.2, .8, .2, 1) .18s backwards; }
+
+/* the light behind everything moves very slowly */
+body::before { inset: -7%; animation: drift 28s ease-in-out infinite alternate; will-change: transform; }
+.hero::after { animation: breathe 8s ease-in-out infinite; }
+
+/* the main button: a soft band of light goes over it now and then */
+.btn.primary.big { position: relative; overflow: hidden; }
+.btn.primary.big::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 30%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .36), transparent); transform: translateX(-140%) skewX(-18deg); animation: sheen 5.6s ease-in-out 1.2s infinite; }
+.btn { transition: transform .16s cubic-bezier(.2, .8, .2, 1), background .15s, filter .15s, box-shadow .2s; }
+@media (hover: hover) { .btn.primary:hover { transform: translateY(-1px); box-shadow: 0 12px 30px -8px color-mix(in srgb, var(--acc) 78%, transparent), inset 0 1px 0 rgba(255, 255, 255, .4); } .btn.primary:active { transform: scale(.97); } }
+
+/* a little depth: light from above, a soft shadow below */
+:where(.gcard, .tcard, .panel, .stile, .lcard, .doors button, .tile, .hero) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 18px 34px -28px rgba(0, 0, 0, .95); }
+.gcard, .tcard, .lcard, .doors button, .wcard { transition: transform .22s cubic-bezier(.2, .8, .2, 1), border-color .2s, background .2s, box-shadow .25s; }
+@media (hover: hover) { .gcard:hover, .tcard:not(.idle):hover, .lcard:hover, .doors button:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 20px 38px -22px color-mix(in srgb, var(--acc) 62%, transparent); } }
+
+/* right and wrong */
+.ans.ok, .opt.ok { animation: okRing .65s ease-out; }
+.chip.flame .ic { transform-origin: 50% 85%; animation: flick 2.6s ease-in-out infinite; }
+#app:not(.settled) ~ #tabs button.on .ic { animation: tabPop .36s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.hero h1, .gintro h1, .res-card h1 { text-wrap: balance; }
+
+/* a right answer lights the bottom of the screen green for a moment, a wrong one red */
+.play::before, .play::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .45s ease; }
+.play::before { background: radial-gradient(70% 100% at 50% 100%, rgba(61, 220, 151, .2), transparent 72%); }
+.play::after { background: radial-gradient(70% 100% at 50% 100%, rgba(255, 93, 108, .17), transparent 72%); }
+@keyframes glowOnce { 0% { opacity: 0; } 20% { opacity: 1; } 55% { opacity: .8; } 100% { opacity: 0; } }
+.play:has(.ans.ok, .opt.ok)::before, .play:has(.ans.bad, .opt.bad)::after { animation: glowOnce .62s ease-out; }      /* once, also when the mark stays on the screen */
+
+/* cards give way a little under the finger */
+.gcard:active, .tcard:not(.idle):active, .lcard:active, .doors button:active, .wcard:active, .tile:not(.locked):active, .lvrow:active, .trow:active { transform: scale(.975); transition-duration: .08s; }
+/* the little bars at the top of a round: each one snaps in when its question is answered */
+@keyframes segIn { from { transform: scaleY(2.4); filter: brightness(1.6); } }
+.pbar.segs i.ok, .pbar.segs i.bad { animation: segIn .32s cubic-bezier(.2, .9, .3, 1); }
+/* a lesson page: the lines come one after another */
+:where(.hwi) > :where(*) { animation: riseIn .4s cubic-bezier(.2, .8, .2, 1) backwards; }
+:where(.hwi) > :where(:nth-child(2)) { animation-delay: 50ms; } :where(.hwi) > :where(:nth-child(3)) { animation-delay: 100ms; } :where(.hwi) > :where(:nth-child(n+4)) { animation-delay: 150ms; }
+/* a new best: a band of light goes over the badge once */
+.newbest { position: relative; overflow: hidden; }
+.newbest::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent); transform: translateX(-140%) skewX(-18deg); animation: sheen 1.5s ease-out .5s 1; }
+
+/* a right answer: a few sparks fly off the answer box */
+@keyframes spark { from { transform: scale(.6); opacity: 1; } 60% { opacity: .9; } to { transform: scale(1.16); opacity: 0; } }
+.ans.ok { position: relative; }
+.ans.ok::after { content: ""; position: absolute; inset: -24px -32px; pointer-events: none; opacity: 0; animation: spark .62s cubic-bezier(.15, .7, .3, 1);
+  background: radial-gradient(circle at 5% 20%, var(--ok) 0 2.5px, transparent 3.5px), radial-gradient(circle at 21% 3%, #fff 0 1.8px, transparent 2.8px), radial-gradient(circle at 50% 4%, var(--ok) 0 2px, transparent 3px),
+    radial-gradient(circle at 79% 4%, var(--gold) 0 2.2px, transparent 3.2px), radial-gradient(circle at 95% 22%, var(--ok) 0 2.5px, transparent 3.5px), radial-gradient(circle at 98% 70%, #fff 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at 83% 97%, var(--ok) 0 2.2px, transparent 3.2px), radial-gradient(circle at 48% 96%, var(--gold) 0 2px, transparent 3px), radial-gradient(circle at 17% 96%, var(--ok) 0 2.2px, transparent 3.2px), radial-gradient(circle at 2% 62%, #fff 0 1.8px, transparent 2.8px); }
+
+/* a low window on the computer: lesson pages keep everything on one screen */
+@media (min-width: 621px) and (max-height: 760px) { .hw { padding-top: 12px; padding-bottom: 14px; } .hwm { padding: 3px 0; } .hwi h2 { font-size: 24px; } .hwi > p { font-size: 16px; margin-top: 5px; } .hask { margin-top: 10px; min-height: 40px; padding-top: 6px; padding-bottom: 6px; } .hpic { margin-top: 12px; gap: 10px; } .hsay { margin-top: 8px; min-height: 44px; font-size: 16px; } }
+
+#app.settled .page { animation: none; }      /* and the page itself does not fade in again */
+
+/* while a round or a lesson runs, the light behind everything stands still: nothing moves that the eye does not need */
+body:has(.play)::before, body:has(.hw)::before { animation-play-state: paused; }
+
+/* less motion asked for: nothing loops, and the moving light stands still */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-iteration-count: 1 !important; } body::before { animation: none !important; } .btn.primary.big::after, .newbest::after { display: none; } }

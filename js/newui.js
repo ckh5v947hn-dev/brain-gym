@@ -15,12 +15,13 @@ Screens.ask = (arg = {}) => {
 
   /* typing the sum */
   const type = (s = '') => {
-    const egs = shuffle(ASK_EG.slice()).slice(0, 3), K = ['1', '2', '3', '+', '−', '4', '5', '6', '×', '÷', '7', '8', '9', '%', '²', '.', '0', 'back'];
+    const mine = Ask.last().slice(0, 4), egs = shuffle([...shuffle(ASK_EG.slice()).slice(0, mine.length ? 1 : 2), pick(ASK_EG2)]).filter(e => !mine.includes(e)), K = ['1', '2', '3', '+', '−', '4', '5', '6', '×', '÷', '7', '8', '9', '%', '²', '.', '0', 'back'];
     S.keys = null; S.padObj = null; next = null;
     S.foot.className = 'pfoot'; S.foot.onpointerdown = S.foot.onclick = null;
     S.foot.innerHTML = `<div class="pad askp">${K.map(k => `<button class="key ${/[+−×÷%²]/.test(k) ? 'op' : ''}" data-k="${k}" ${k === 'back' ? 'aria-label="Delete"' : ''} tabindex="-1">${k === 'back' ? icon('back', 21) : k === '²' ? 'x²' : k}</button>`).join('')}<button class="key enter" data-k="enter" aria-label="Show the way" tabindex="-1">${icon('enter', 20)}</button></div>`;
     S.stage.innerHTML = `<div class="askbox"><div class="ask-h">Which sum is hard for you?</div><div class="ask-d"><span class="ask-v"></span><span class="caret"></span></div><div class="ask-n"></div>
-      <div class="ask-eg"><span>For example</span>${egs.map(e => `<button class="chip" data-act="a-eg" data-s="${e}" tabindex="-1"><span>${Ask.show(e)}</span></button>`).join('')}</div></div>`;
+      ${mine.length ? `<div class="ask-eg mine"><span>Your last sums</span>${mine.map(e => `<button class="chip" data-act="a-eg" data-s="${e}" tabindex="-1"><span>${Ask.show(e)}</span></button>`).join('')}</div>` : ''}
+      <div class="ask-eg"><span>${mine.length ? 'Or try' : 'For example'}</span>${egs.map(e => `<button class="chip" data-act="a-eg" data-s="${e}" tabindex="-1"><span>${Ask.show(e)}</span></button>`).join('')}</div></div>`;
     const box = $('.ask-d', S.stage), note = $('.ask-n', S.stage);
     const draw = bad => {
       const x = s ? Ask.read(s) : null;
@@ -33,9 +34,9 @@ Screens.ask = (arg = {}) => {
       if (k === 'enter') {
         const x = Ask.read(s);
         if (x.err) { sfx('bad'); draw(x.err); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); return; }
-        sfx('ok', 1); Ask.asked(); show(x); return;
+        sfx('ok', 1); Ask.asked(x.s); show(x); return;
       }
-      const was = s; s = Ask.type(s, k); if (s !== was) sfx('key'); draw();
+      const was = s; s = Ask.type(s, k); if (s !== was) sfx('key'); draw(s === was ? Ask.refused(s, k) : undefined);
     };
     let lastTouch = -1e6;
     S.foot.onpointerdown = e => { if (e.pointerType === 'mouse') return; const b = e.target.closest('.key'); if (!b) return; lastTouch = performance.now(); press(b.dataset.k); };
@@ -49,25 +50,27 @@ Screens.ask = (arg = {}) => {
   };
 
   /* the answer and the way to it */
-  const show = (x, say) => {
-    const w = Ask.way(x), T = w.id && trickOf(w.id);
+  const show = (x, say, alt) => {
+    const first = Ask.way(x), second = Ask.other(x, first), w = alt && second ? second : first, T = w.id && trickOf(w.id);
     S.padObj = null; S.foot.className = 'pfoot off'; S.foot.innerHTML = ''; S.foot.onpointerdown = S.foot.onclick = null;
-    S.stage.innerHTML = `<div class="howto askw"><div class="ht-a ${say ? (/^Right/.test(say) ? 'yes' : 'no') : ''}">${say || (w.plain ? 'This one needs no trick' : 'The easiest way')}</div><div class="ht-q">${head(x)}</div>
+    S.stage.innerHTML = `<div class="howto askw"><div class="ht-a ${say ? (/^Right/.test(say) ? 'yes' : 'no') : ''}">${say || (w.second ? 'Another way' : w.plain ? 'This one needs no trick' : 'The easiest way')}</div><div class="ht-q">${head(x)}</div>
       ${w.note ? `<div class="ht-w">${w.note}</div>` : ''}
       <div class="ht-s">${w.plain ? '' : stepsHTML(w.steps)}</div>
       ${w.small ? '<div class="ask-sm">Best of all: know this one by heart.</div>' : ''}
+      ${second ? `<button class="ask-o" data-act="a-other">${icon('fork', 15)}<span>${w.second ? 'Back to the easiest way' : 'Show another way'}</span></button>` : ''}
       ${T ? `<button class="ask-t" data-act="a-trick">${icon('bulb', 16)}<span>This is the trick <b>${T.name}</b></span><i>${trickLearned(T.id) ? `${icon('check', 13)} You know it` : `Learn it ${icon('right', 14)}`}</i></button>` : ''}
       ${btns(x, w, say ? 'Another like it' : 'Try one like it')}</div>`;
-    S.acts['a-try'] = () => tryOne(x, w);
-    S.acts['a-with'] = () => together(x, w);
+    S.acts['a-try'] = () => tryOne(x, first);
+    S.acts['a-with'] = () => together(x, w, first);
+    S.acts['a-other'] = () => { sfx('key'); show(x, null, !w.second); };
     S.acts['a-new'] = () => type();
     S.acts['a-trick'] = () => go('trick', { id: w.id, back: Object.assign(() => go('ask', { s: x.s, back: arg.back }), { label: 'Your sum' }) });
-    S.keys = e => { if (e.key === 'Enter') { tryOne(x, w); return true; } if (/^[0-9]$/.test(e.key)) { type(e.key); return true; } return false; };
+    S.keys = e => { if (e.key === 'Enter') { tryOne(x, first); return true; } if (/^[0-9]$/.test(e.key)) { type(e.key); return true; } return false; };
   };
 
   /* the same sum once more, the player types each step */
-  const together = (x, w) => {
-    const pad = S.pad({ max: 9 });
+  const together = (x, w, first) => {
+    const pad = S.pad({ max: Math.max(9, ...w.steps.map(r => String(r[1]).length)) });      // room for the longest step
     S.keys = null; S.foot.className = 'pfoot walk';
     S.stage.innerHTML = `<div class="howto doing"><div class="ht-a">${w.note || 'Type the number for each step.'}</div><div class="ht-q big">${x.t}</div><div class="ht-s"></div><div class="ht-b"><button class="btn ghost sm" data-act="w-show">Show this step</button></div></div>`;
     walk(S, pad, $('.ht-s', S.stage), w.steps, {
@@ -76,10 +79,10 @@ Screens.ask = (arg = {}) => {
         $('.ht-a', S.stage).innerHTML = 'That is the whole way.'; $('.ht-q', S.stage).innerHTML = head(x); $('.ht-q', S.stage).classList.remove('big');
         $('.ht-b', S.stage).outerHTML = btns(x, { plain: true }, 'Try one like it');
         S.foot.className = 'pfoot off';
-        S.later(() => { next = () => tryOne(x, w); }, 300);
+        S.later(() => { next = () => tryOne(x, first || w); }, 300);
       },
     });
-    S.acts['a-try'] = () => tryOne(x, w); S.acts['a-new'] = () => type();
+    S.acts['a-try'] = () => tryOne(x, first || w); S.acts['a-new'] = () => type();
     pad.onWait = () => { if (next) { const f = next; next = null; f(); } };
   };
 
@@ -87,7 +90,7 @@ Screens.ask = (arg = {}) => {
   const tryOne = (x, w) => {
     const y = Ask.twin(x, w); next = null;
     if (!y || y.err) { toast('No other sum like this one. Ask a new one.', ASK_C); return; }
-    const pad = S.pad({ max: 9 }), q = { t: y.t, a: y.neg ? tidy(-y.a) : y.a, pre: y.neg ? '−' : '' };
+    const pad = S.pad({ max: Math.max(9, String(y.a).length) }), q = { t: y.t, a: y.neg ? tidy(-y.a) : y.a, pre: y.neg ? '−' : '' };
     S.foot.className = 'pfoot';
     showQuestion(S, pad, q, {
       cap: y.rem !== undefined ? 'Type how often it fits. Leave out what is left over.' : w.plain ? 'Now you.' : 'Now you. Go the same way.', skip: 'Show me the way',
@@ -112,16 +115,18 @@ const aboutCard = () => {
   return `<button class="wcard fcard" style="--c:${ABOUT_C}" data-act="open-about"><span class="wc-i">${icon('approx', 24)}</span><span class="wc-t"><b>About how much?</b><small>Fast rough answers. Often that is all you need.</small></span><span class="wc-r">${b ? `Best <b>${b}/${About.N}</b>` : n ? `<b>${n}/${About.LESSONS.length}</b>` : 'Start'} ${icon('right', 16)}</span></button>`;
 };
 Screens.about = (arg = {}) => {
-  const back = arg.back, next = About.next(), leave = back || (() => go('practice')), best = About.best();
+  const back = arg.back, next = About.next(), leave = back || (() => go('practice')), best = About.best(), hbest = About.hardBest(), open8 = best >= About.OPEN;
   UI.root.innerHTML = lessonPage({
     color: ABOUT_C, ic: 'approx', name: 'About how much?', sub: 'In real life a rough answer is often enough. Round first, then the sum is easy.', back: back ? back.label : 'Practice',
     items: About.LESSONS.map(l => ({ name: l.name, text: l.text, ok: About.got(l.id) })),
     main: next ? (About.count() ? 'Next lesson' : 'Start') : '',
     under: `<div class="mtest ${next ? '' : 'now'}"><div><b>${icon('bolt', 17)} Quick round</b><small>${About.N} sums. Pick the closest answer. ${best ? `<em>Best: ${best} of ${About.N}</em>` : ''}</small></div>
-      <div class="mt-b"><button class="btn ${next ? 'ghost' : 'primary'}" data-act="test">${best ? 'Play again' : 'Play'}</button></div></div>`,
+      <div class="mt-b"><button class="btn ${next ? 'ghost' : 'primary'}" data-act="test">${best ? 'Play again' : 'Play'}</button></div></div>
+      <div class="mtest ${open8 ? '' : 'shut'}"><div><b>${icon(open8 ? 'target' : 'lock', 17)} Hard round</b><small>${open8 ? `The four answers lie close together. Round with care. ${hbest ? `<em>Best: ${hbest} of ${About.N}</em>` : ''}` : `Opens when you get ${About.OPEN} of ${About.N} in the quick round.`}</small></div>
+      ${open8 ? `<div class="mt-b"><button class="btn ghost" data-act="hard">${hbest ? 'Play again' : 'Play'}</button></div>` : ''}</div>`,
   });
-  const test = () => go('aboutRound', { back }), open = l => openAbout(l.id, { back }), main = () => next ? open(next) : test();
-  return { acts: { leave, main, lesson: el => open(About.LESSONS[+el.dataset.i]), test }, onKey: e => { if (e.key === 'Enter') { main(); return true; } if (e.key === 'Escape') { leave(); return true; } return false; } };
+  const test = () => go('aboutRound', { back }), hard = () => { if (open8) go('aboutRound', { back, hard: true }); }, open = l => openAbout(l.id, { back }), main = () => next ? open(next) : test();
+  return { acts: { leave, main, lesson: el => open(About.LESSONS[+el.dataset.i]), test, hard }, onKey: e => { if (e.key === 'Enter') { main(); return true; } if (e.key === 'Escape') { leave(); return true; } return false; } };
 };
 function openAbout(id, { back, onDone } = {}) {
   const L = About.LESSONS.find(x => x.id === id), list = () => go('about', { back });
@@ -137,15 +142,15 @@ function openAbout(id, { back, onDone } = {}) {
   });
 }
 Screens.aboutRound = (arg = {}) => {
-  const list = () => go('about', arg), qs = About.round(), N = qs.length;
-  const S = makeSession({ title: 'About how much?', sub: 'Pick the closest answer', color: ABOUT_C, onQuit: list, again: () => go('aboutRound', arg) });
+  const hard = !!arg.hard, list = () => go('about', { back: arg.back }), qs = About.round(hard), N = qs.length;
+  const S = makeSession({ title: 'About how much?', sub: hard ? 'Hard round: the answers lie close together' : 'Pick the closest answer', color: ABOUT_C, onQuit: list, again: () => go('aboutRound', arg) });
   let i = 0, right = 0, secs = 0, next = null, locked = false;
   S.bar.className = 'pbar segs'; S.bar.innerHTML = '<i></i>'.repeat(N); S.foot.className = 'pfoot off';
   const seg = c => { $$('i', S.bar)[i].className = c; };
   const finish = () => {
-    const was = About.best();
-    Store.mark('ab:best', right); Store.round(N, right, secs); Store.save();
-    go('aboutEnd', { right, secs, fresh: right > was && was > 0, back: arg.back });
+    const was = hard ? About.hardBest() : About.best(), shut = About.best() < About.OPEN;
+    Store.mark(hard ? 'ab:hard' : 'ab:best', right); Store.round(N, right, secs); Store.save();
+    go('aboutEnd', { right, secs, fresh: right > was && was > 0, back: arg.back, hard, opened: !hard && shut && right >= About.OPEN });
   };
   const ask = () => {
     const q = qs[i], from = performance.now() - S.away;
@@ -178,24 +183,24 @@ Screens.aboutRound = (arg = {}) => {
   return { acts: S.acts, dispose: S.dispose, freeze: S.freeze, onKey: S.onKey };
 };
 Screens.aboutEnd = r => {
-  const N = About.N, all = r.right === N, good = r.right >= N - 2, list = () => go('about', { back: r.back }), again = () => go('aboutRound', { back: r.back });
-  const tip = all ? 'Every one right. Rough answers are your thing.' : good ? 'Good. Rounding first makes it quick.' : About.next() ? 'The lessons show how to round each kind of sum.' : 'Round first, then pick. Do not work out the exact answer.';
+  const N = About.N, all = r.right === N, good = r.right >= N - 2, list = () => go('about', { back: r.back }), again = () => go('aboutRound', { back: r.back, hard: r.hard }), harder = () => go('aboutRound', { back: r.back, hard: true });
+  const tip = r.opened ? 'That opens the hard round. There the four answers lie close together.' : r.hard ? (all ? 'Every one right, and in the hard round. That is sharp.' : good ? 'Good. You round with care.' : 'Round one number up and the other down. Then you land closer.') : all ? 'Every one right. Rough answers are your thing.' : good ? 'Good. Rounding first makes it quick.' : About.next() ? 'The lessons show how to round each kind of sum.' : 'Round first, then pick. Do not work out the exact answer.';
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${ABOUT_C}">
     <div class="res-card pass">
-      <div class="res-sub">About how much? · Quick round</div>
+      <div class="res-sub">About how much? · ${r.hard ? 'Hard round' : 'Quick round'}</div>
       <div class="gicon big">${icon('approx', 40)}</div>
       <h1>${r.right} of ${N} right</h1>
-      <p class="res-tip">${tip}<br>${r.fresh ? 'That is a new best.' : `It took ${fmtTime(Math.round(r.secs))}. Best: ${About.best()} of ${N}.`}</p>
+      <p class="res-tip">${tip}<br>${r.fresh ? 'That is a new best.' : `It took ${fmtTime(Math.round(r.secs))}. Best: ${r.hard ? About.hardBest() : About.best()} of ${N}.`}</p>
       <div class="res-btns">
-        <button class="btn primary big" data-act="${good || !About.next() ? 'again' : 'list'}">${good || !About.next() ? 'Once more' : 'To the lessons'} ${kbd('Enter')}</button>
+        <button class="btn primary big" data-act="${r.opened ? 'harder' : good || !About.next() ? 'again' : 'list'}">${r.opened ? 'Try the hard round' : good || !About.next() ? 'Once more' : 'To the lessons'} ${kbd('Enter')}</button>
         <button class="btn ghost" data-act="${good || !About.next() ? 'list' : 'again'}">${good || !About.next() ? 'Lessons' : 'Once more'}</button>
       </div>
     </div>
   </div>`;
-  setTimeout(() => sfx(all ? 'win' : 'star'), 200);
+  setTimeout(() => sfx(all ? 'win' : 'star'), 200); if (all || r.opened || (r.fresh && good)) celebrate();
   badgeToasts();
-  const main = good || !About.next() ? again : list, t0 = performance.now();           // an Enter that was meant for the last sum does nothing
-  return { acts: { again, list }, onKey: e => { if (e.key === 'Enter') { if (performance.now() - t0 > 400) main(); return true; } if (e.key === 'Escape') { list(); return true; } return false; } };
+  const main = r.opened ? harder : good || !About.next() ? again : list, t0 = performance.now();           // an Enter that was meant for the last sum does nothing
+  return { acts: { again, list, harder }, onKey: e => { if (e.key === 'Enter') { if (performance.now() - t0 > 400) main(); return true; } if (e.key === 'Escape') { list(); return true; } return false; } };
 };
 
 /* ---------- Riddle of the day ---------- */
@@ -228,7 +233,7 @@ Screens.riddle = (arg = {}) => {
     const clean = how === 'right' && !wrong.length && !hints;
     state = how; say = how === 'shown' ? 'Here is the answer.' : clean ? 'Right, at the first go!' : 'Right!';
     if (daily) { Riddle.solve(R0.id, clean); setTimeout(badgeToasts, 300); }
-    sfx(how === 'right' ? 'win' : 'pop'); draw();
+    sfx(how === 'right' ? 'win' : 'pop'); draw(); if (clean) celebrate();
     const w = $('.rd-w', UI.root); if (w) w.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   const pick = k => {
@@ -347,6 +352,7 @@ Screens.know = () => {
   const d = dayNo(), leave = () => go('home');
   if (!knowRun || knowRun.day !== d || (knowRun.at >= knowRun.list.length && !knowRun.seen)) { if (knowRun && knowRun.day === d && knowRun.at >= knowRun.list.length && knowRun.list.length) knowRun.seen = true; else knowRun = { day: d, list: Know.today(), at: 0, res: [] }; }
   const r = knowRun, n = r.list.length, over = r.at >= n, right = r.res.filter(Boolean).length, wait = Know.wait(), kept = Know.kept();
+  if (over && n && right === n && !r.cheered) { r.cheered = true; celebrate(); }                // all still there: once
   const sub = !n ? (wait === null ? 'Learn a trick first. A few days later it comes back here, with one quick question.' : wait ? `Nothing for today. The next one comes back in ${wait} day${wait === 1 ? '' : 's'}.` : 'That was all for today.')
     : over ? `${right} of ${n} still there.${right < n ? ' The others come back soon.' : ''}` : `${n} quick question${n === 1 ? '' : 's'}. Each one is from a lesson you learned some days ago.`;
   UI.root.innerHTML = `<div class="page narrow" style="--acc:${KNOW_C}"><div class="gintro llist">
@@ -369,4 +375,18 @@ function todayCards() {
     ['open-riddle', 'key', RIDDLE_C, 'Riddle of the day', solved ? 'Solved' : T.n, solved ? `${Riddle.count()}/${RIDDLES.length}` : ''],
     due && ['open-know', 'clock', KNOW_C, 'Do you still know it?', `${due} quick question${due === 1 ? '' : 's'}`, ''],
   ].filter(Boolean);
+}
+
+/* ---------- the Stats page: what the lessons, riddles and rough answers add up to ---------- */
+function learnedRows() {
+  const row = (act, ic, c, name, have, of, text) => `<button class="lvrow" data-act="${act}" style="--acc:${c}"><i class="gicon mini">${icon(ic, 15)}</i><span class="lvname">${name}</span><span class="dbar"><i style="width:${Math.min(100, of ? have / of * 100 : 0)}%"></i></span><span class="lvnum">${text || `${have}/${of}`}</span></button>`;
+  const road = Road.count(), all = Road.total(), kept = Know.kept(), asks = Ask.count();
+  return [
+    row('open-road', 'route', ROAD_C, 'Lessons', road, all),
+    row('open-know', 'clock', KNOW_C, 'Still known', kept, Math.max(road, 1), `${kept}/${road}`),
+    row('open-riddles', 'key', RIDDLE_C, 'Riddles', Riddle.count(), RIDDLES.length),
+    row('open-about', 'approx', ABOUT_C, 'Rough answers', About.best(), About.N),
+    row('open-about', 'target', ABOUT_C, 'Hard round', About.hardBest(), About.N),
+    row('open-ask', 'search', ASK_C, 'Sums asked', Math.min(asks, 10), 10, String(asks)),
+  ].join('');
 }

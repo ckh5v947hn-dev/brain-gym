@@ -8,6 +8,8 @@ function go(name, arg) {
   if (UI.cur && UI.cur.dispose) { try { UI.cur.dispose(); } catch (e) { /* ignore */ } }
   closeModal(true);
   UI.root.innerHTML = '';
+  const key = a => { try { return JSON.stringify(a) || ''; } catch (e) { return ''; } }, again = !!UI.cur && UI.cur.name === name && key(UI.cur.arg) === key(arg) && UI.root.classList.contains('settled');
+  if (!again) { UI.root.classList.remove('settled'); clearTimeout(UI.settle); UI.settle = setTimeout(() => UI.root.classList.add('settled'), 1000); }      // a screen comes in once. When it only redraws itself later (after a tap, after Settings, when the other device sent something), nothing flies in again
   UI.cur = Screens[name](arg) || {};
   UI.cur.name = name; UI.cur.arg = arg;
   drawTabs(name);
@@ -725,6 +727,10 @@ Screens.stats = () => {
       <div class="plst">${GAMES.filter(g => BOARDS.has(g.id)).map(g => `<button class="lvrow" data-act="open-game" data-id="${g.id}" style="--acc:${g.color}"><i class="gicon mini">${icon(g.icon, 15)}</i><span class="lvname">${g.name}</span><span class="dbar"><i style="width:${PL.solved(g.id) / PL.N * 100}%"></i></span><span class="lvnum">${PL.solved(g.id)}/${PL.N}</span></button>`).join('')}</div>
     </div>
     <div class="panel">
+      <h3>What you learned <small>lessons, riddles and rough answers</small></h3>
+      <div class="plst">${learnedRows()}</div>
+    </div>
+    <div class="panel">
       <h3>Mind games <small>${icon('star', 13, true)} ${allGameStars()} of ${GAMES.length * 12}</small></h3>
       <div class="shelf">${CATS.map(c => { const l = GAMES.filter(g => g.cat === c.id), n = allGameStars(l), of = l.length * 12; return `<div style="--acc:${c.color}"><span>${c.name}</span><div class="dbar"><i style="width:${n / of * 100}%"></i></div><b>${n}<small> / ${of}</small></b></div>`; }).join('')}</div>
       <div class="gtable ${GAMES.some(g => Store.game(g.id).plays) ? '' : 'gone'}">
@@ -772,7 +778,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.8</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.9</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -913,6 +919,23 @@ function fitAll() {
   }
 }
 
+/* ---------- polish: the numbers on end cards and on the Stats page count up ---------- */
+const Polish = {
+  still: () => !!window.__TEST__ || (!!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+  /* only a plain whole number that stands first in its element, like 81 or 97<small>%</small> */
+  count(el) {
+    const t = el.firstChild; if (!t || t.nodeType !== 3 || !/^(\d{1,6}|\d{1,3}(,\d{3})+)$/.test(t.nodeValue)) return;
+    const was = t.nodeValue, n = +was.replace(/,/g, ''), show = v => was.includes(',') ? v.toLocaleString('en-US') : String(v), ms = Math.min(950, 380 + n * 9), t0 = performance.now(); if (n < 4) return;
+    const step = now => { const k = Math.min(1, Math.max(0, now - t0) / ms); if (k < 1 && el.isConnected) { t.nodeValue = show(Math.round(n * (1 - (1 - k) ** 3))); requestAnimationFrame(step); } else t.nodeValue = was; };
+    t.nodeValue = '0'; requestAnimationFrame(step);
+  },
+  scan(root) { if (root.querySelectorAll) root.querySelectorAll('.res-score b, .res-stats b, .tiles .stile b').forEach(el => this.count(el)); },
+  watch() {
+    if (this.still() || !window.MutationObserver) return;
+    new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.classList.contains('page') || n.classList.contains('res-card') || n.classList.contains('play') || (n.firstElementChild && n.firstElementChild.classList.contains('res-card')))) this.scan(n); }).observe(UI.root, { childList: true, subtree: true });
+  },
+};
+
 window.addEventListener('DOMContentLoaded', () => {
   if (window.__NATIVE__) document.documentElement.classList.add('native');
   if (TOUCH) document.documentElement.classList.add('touch');
@@ -921,7 +944,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('touchend', () => Sfx.unlock(), { passive: true });
   document.addEventListener('click', () => Sfx.unlock());
   if (window.__TEST__) document.documentElement.classList.add('test');     // quiet test mode: no motion, no sound
-  UI.root = $('#app');
+  UI.root = $('#app'); Polish.watch();
   Store.load();
   Pace.trim();
   Badges.settle();                                                                 // badges from earlier days do not pop up again
