@@ -36,6 +36,7 @@ const topbar = active => `
     ${TABS.map(([id, t, ic]) => `<button class="${active === id ? 'on' : ''}" data-act="nav-${id}">${icon(ic, 17)}<span>${t}</span></button>`).join('')}
   </nav>
   <div class="top-r">
+    ${People.many() ? `<button class="chip plr-chip" data-act="who" title="Players">${icon('users', 15)} <b>${People.name()}</b></button>` : ''}
     <div class="chip flame" title="Days in a row. One rest day a week is fine.">${icon('flame', 17)} <b>${Store.streak()}</b></div>
     <div class="chip star" title="Stars collected">${icon('star', 16, true)} <b>${Store.stars()}</b></div>
     <button class="ibtn" data-act="settings" title="Settings">${icon('sliders', 19)}</button>
@@ -166,12 +167,16 @@ Screens.map = diff => {
 
 /* ---------- the play screen shell (used by levels and games) ---------- */
 function makePad(host, o = {}) {
+  const inkOn = !o.raw && !!Store.data.settings.ink;                            // write the digits with a finger (ink.js)
+  host.classList.toggle('inking', inkOn);
   host.innerHTML = `${o.raw ? '' : `<div class="ans empty" id="ans"><span class="pre"></span><span class="val" data-ph="?"></span><span class="caret"></span><span class="suf"></span></div><div class="ans-note" id="ansNote"></div>`}
+    ${inkOn ? `<div class="pad inkpad"><div class="ink empty" id="ink"><canvas></canvas><span class="ink-h">Write the answer here</span></div><button class="key" data-k="back" aria-label="Delete" tabindex="-1">${icon('back', 21)}</button><button class="key" data-k="keys" aria-label="Number keys" tabindex="-1">123</button><button class="key enter" data-k="enter" aria-label="Enter" tabindex="-1">${icon('enter', 20)}</button></div>` : ''}
     <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(k => `<button class="key ${k === '.' && o.dot === false ? 'off' : ''}" data-k="${k}" ${k === 'back' ? 'aria-label="Delete"' : ''} tabindex="-1">${k === 'back' ? icon('back', 21) : k}</button>`).join('')}<button class="key enter" data-k="enter" aria-label="Enter" tabindex="-1">${icon('enter', 20)}</button></div>`;
   const ans = $('#ans', host), val = ans && $('.val', ans), note = $('#ansNote', host);
-  const P = { value: '', locked: false, max: o.max || 8, onInput: null, onEnter: null, onKey: null };
+  const P = { value: '', locked: false, max: o.max || 8, onInput: null, onEnter: null, onKey: null, gen: 0 };
+  const field = inkOn ? Ink.field($('#ink', host), P, o) : null;
   const render = () => { if (!ans) return; val.textContent = P.value; ans.classList.toggle('empty', P.value === ''); };
-  P.clear = () => { P.value = ''; render(); };
+  P.clear = () => { P.value = ''; P.gen++; if (field) field.wipe(); render(); };
   P.lock = b => { P.locked = b; host.classList.toggle('locked', b); };
   P.mark = k => { if (ans) { ans.classList.remove('ok', 'bad'); if (k) ans.classList.add(k); } };
   P.shake = () => { if (!ans) return; ans.classList.remove('shake'); void ans.offsetWidth; ans.classList.add('shake'); };
@@ -182,6 +187,8 @@ function makePad(host, o = {}) {
     if (P.hold) return;                                                       // the last digits of a step that is already right
     if (P.locked) { if (k === 'enter' && P.onWait) P.onWait(); return; }
     if (o.raw) { if (P.onKey) P.onKey(k); return; }
+    if (k === 'keys') { host.classList.remove('inking'); if (field) field.wipe(); return; }      // the number keys, until the next screen
+    if (k === 'enter' && field && field.pending()) field.flush();                 // read what is written first
     if (k === 'enter') { if (P.onEnter) P.onEnter(P.value); return; }
     if (k === 'back') { if (P.value === '') return; P.value = P.value.slice(0, -1); }
     else if (k === '.') { if (o.dot === false || P.value.includes('.') || P.value.length >= P.max) return; P.value += P.value === '' ? '0.' : '.'; }
@@ -696,7 +703,7 @@ Screens.stats = () => {
   const wsum = from => { let n = 0; const x = new Date(); x.setDate(x.getDate() - from); for (let i = 0; i < 7; i++) { n += s.days[dayKey(x)] || 0; x.setDate(x.getDate() - 1); } return n; }, w0 = wsum(0), w1 = wsum(7);
   const badges = Badges.all(), got = badges.filter(x => x.got).length, wk = Workout.count();
   UI.root.innerHTML = `<div class="page">${topbar('stats')}
-    <h2 class="sec first">Your numbers</h2>
+    <h2 class="sec first">Your numbers<button class="sec-all" data-act="open-card">${icon('share', 14)} Share card</button></h2>
     <div class="tiles">
       ${tile('flame', Store.streak(), 'day streak', '#ff8a4d')}
       ${tile('trophy', s.bestStreak, 'best streak', '#ffb84d')}
@@ -768,10 +775,19 @@ function openSettings(start) {
   if (UI.modal) return;
   const el = document.createElement('div');
   el.className = 'modal-bg';
-  let armed = false, view = start === 'sync' ? 'sync' : 'main', typed = '';
+  let armed = false, view = ['sync', 'people', 'look'].includes(start) ? start : 'main', typed = '', note = '', armedId = null, adding = false;
+  /* another player plays now: every number on the screen is theirs */
+  const switched = () => { const name = People.name(); closeModal(true); go(!Store.data.totals.rounds && !Store.data.settings.met ? 'welcome' : 'home'); toast(`<span class="bic">${icon('users', 18)}</span><span><small>Playing now</small><b>${name}</b></span>`, '#8f7bff'); };
+  const savePlayer = () => {
+    const n = People.clean(typed), err = $('#syncerr', el), me = People.box().cur;
+    if (!n) { if (err) err.textContent = 'Type a name first.'; return; }
+    if (People.taken(n, adding ? undefined : me)) { if (err) err.textContent = 'Another player has this name.'; return; }
+    if (adding) { if (People.add(n)) { sfx('ok'); switched(); } return; }
+    People.rename(me, n); sfx('ok'); view = 'people'; draw();
+  };
   const draw = () => {
     const s = Store.data.settings, c = Store.data.sync, on = Sync.on();
-    el.classList.toggle('typing', view === 'join');
+    el.classList.toggle('typing', view === 'join' || view === 'pname');
     if (view === 'main') {
       el.innerHTML = `<div class="modal">
       <h2>Settings</h2>
@@ -779,11 +795,45 @@ function openSettings(start) {
       <div class="row"><span>${icon('bolt', 18)} Quick answers<small>A right answer goes on by itself, no ${tx('Enter', '↵')} needed</small></span><button class="switch ${s.auto ? 'on' : ''}" data-act="toggle" data-k="auto" role="switch" aria-checked="${!!s.auto}" aria-label="Quick answers"><i></i></button></div>
       <div class="row"><span>${icon('coach', 18)} Do mistakes again<small>After a mistake you do the sum step by step</small></span><button class="switch ${s.walk ? 'on' : ''}" data-act="toggle" data-k="walk" role="switch" aria-checked="${!!s.walk}" aria-label="Do mistakes again"><i></i></button></div>
       <div class="row"><span>${icon('unlock', 18)} Open all levels<small>Play any level without passing the one before</small></span><button class="switch ${s.unlockAll ? 'on' : ''}" data-act="toggle" data-k="unlockAll" role="switch" aria-checked="${!!s.unlockAll}" aria-label="Open all levels"><i></i></button></div>
+      <div class="row"><span>${icon('palette', 18)} Look<small>${Look.cur().name} · ${Look.count()} of ${THEMES.length} open</small></span><button class="btn ghost sm" data-act="look-view">Open</button></div>
+      <div class="row"><span>${icon('users', 18)} Players<small>${People.many() ? `Playing now: ${People.name()}` : 'Someone else can play here with their own progress'}</small></span><button class="btn ghost sm" data-act="people-view">Open</button></div>
+      ${TOUCH || s.ink ? `<div class="row"><span>${icon('pen', 18)} Write the answers<small>Draw the digits with your finger. New, try it</small></span><button class="switch ${s.ink ? 'on' : ''}" data-act="toggle" data-k="ink" role="switch" aria-checked="${!!s.ink}" aria-label="Write the answers"><i></i></button></div>` : ''}
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.9</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.1</p>
     </div>`;
+    } else if (view === 'look') {
+      const stars = Store.stars(), cur = Look.cur(), nx = Look.next();
+      el.innerHTML = `<div class="modal">
+      <h2>Look</h2>
+      <p class="sync-p">New looks open as you collect stars in the levels. You have ${stars} ${stars === 1 ? 'star' : 'stars'}${nx ? `, the next one opens at ${nx.need}` : ''}.</p>
+      <div class="lk-grid">${THEMES.map(t => { const open = Look.open(t), on = t === cur; return `<button class="lk ${on ? 'on' : ''} ${open ? '' : 'shut'}" data-act="look-set" data-id="${t.id}" style="--b:${t.bg};--k:${t.card};--a:${t.acc}"><span class="lk-p"><i></i><i></i><u></u></span><b>${t.name}</b><small>${on ? 'In use' : open ? 'Open' : `${icon('lock', 11)} ${t.need} stars`}</small></button>`; }).join('')}</div>
+      <div class="sync-err" id="lkerr">${note}</div>
+      <button class="btn primary" data-act="back">Done</button>
+    </div>`;
+    } else if (view === 'people') {
+      el.innerHTML = `<div class="modal">
+      <h2>Players</h2>
+      <p class="sync-p">Each player has their own levels, stars and scores on this device.${on ? ' Sync stays with the player who switched it on.' : ''}</p>
+      <div class="plr-list">${People.list().map(p => `<div class="plr ${p.cur ? 'on' : ''}">
+        <button class="plr-b" data-act="pp-to" data-id="${p.id}"><i>${p.name.slice(0, 1).toUpperCase()}</i><span><b>${p.name}</b><small>${p.cur ? 'Playing now' : armedId === p.id ? 'All their progress will be deleted' : tx('Click to switch', 'Tap to switch')}</small></span></button>
+        ${p.cur ? `<button class="btn ghost sm" data-act="pp-name">Name</button>` : `<button class="btn danger sm" data-act="pp-del" data-id="${p.id}">${armedId === p.id ? 'Sure?' : 'Remove'}</button>`}</div>`).join('')}</div>
+      ${People.full() ? `<p class="mod-n">${People.MAX} players is the most.</p>` : `<button class="btn ghost" data-act="pp-add">Add a player</button>`}
+      <button class="btn primary" data-act="back">Done</button>
+    </div>`;
+    } else if (view === 'pname') {
+      el.innerHTML = `<div class="modal">
+      <h2>${adding ? 'New player' : 'Your name'}</h2>
+      <p class="sync-p">${adding ? 'The new player starts from zero. Your own progress stays as it is.' : 'The name the other players on this device see.'}</p>
+      <input class="sync-in plr-in" id="ppin" placeholder="Name" maxlength="${People.LEN}" value="${typed}" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="sync-err" id="syncerr"></div>
+      <button class="btn primary" data-act="pp-save">${adding ? 'Add and start' : 'Save'}</button>
+      <button class="btn ghost sm" data-act="people-view">Back</button>
+    </div>`;
+      const inp = $('#ppin', el);
+      inp.oninput = () => { typed = People.clean(inp.value) === inp.value.trim() ? inp.value : People.clean(inp.value); if (typed !== inp.value) inp.value = typed; $('#syncerr', el).textContent = ''; };
+      inp.focus();
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
       <h2>Sync devices</h2>
@@ -836,7 +886,19 @@ function openSettings(start) {
       toggle: b => { const k = b.dataset.k; Store.data.settings[k] = !Store.data.settings[k]; Store.save(); draw(); sfx('key'); },
       reset: () => { if (!armed) { armed = true; draw(); return; } Store.reset(); armed = false; closeModal(); go('home'); },
       close: () => closeModal(),
-      back: () => { view = 'main'; armed = false; draw(); },
+      back: () => { view = 'main'; armed = false; armedId = null; note = ''; draw(); },
+      'look-view': () => { view = 'look'; note = ''; draw(); },
+      'look-set': b => {
+        const t = Look.of(b.dataset.id);
+        if (!Look.open(t)) { const n = t.need - Store.stars(); note = `${n} more ${n === 1 ? 'star' : 'stars'} to open ${t.name}.`; sfx('bad'); draw(); return; }
+        note = ''; Look.set(t.id); sfx('ok'); draw();
+      },
+      'people-view': () => { view = 'people'; armedId = null; draw(); },
+      'pp-add': () => { adding = true; typed = ''; view = 'pname'; draw(); },
+      'pp-name': () => { adding = false; typed = People.box().all.find(p => p.id === People.box().cur).name || ''; view = 'pname'; draw(); },
+      'pp-save': () => savePlayer(),
+      'pp-to': b => { const id = +b.dataset.id; if (People.to(id)) { sfx('ok'); switched(); } },
+      'pp-del': b => { const id = +b.dataset.id; if (armedId !== id) { armedId = id; draw(); return; } People.remove(id); armedId = null; sfx('key'); draw(); },
       'sync-view': () => { view = 'sync'; draw(); },
       'sync-join-view': () => { view = 'join'; typed = ''; draw(); },
       'sync-new': () => { Sync.start(Sync.newCode()); view = 'sync'; draw(); },
@@ -845,7 +907,7 @@ function openSettings(start) {
       'sync-now': () => Sync.kick(0),
       'sync-off': () => { Sync.stop(); view = 'main'; draw(); },
     },
-    join,
+    join: () => (view === 'pname' ? savePlayer() : join()),
     onSync: () => { const l = $('#syncline', el); if (l && Sync.on()) l.textContent = Sync.line(); },
   };
 }
@@ -869,6 +931,7 @@ const Global = {
   'open-memo': el => go('memo', { id: el.dataset.id }),
   'open-trick': el => go('trick', { id: el.dataset.id }),
   'open-ways': () => go('ways'),
+  who: () => openSettings('people'),
   'open-ask': () => go('ask'),
   'open-spot': () => go('spot'),
   'open-news': () => go('news'),
@@ -983,6 +1046,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   new MutationObserver(fitAll).observe(UI.root, { childList: true, subtree: true, characterData: true });
   window.addEventListener('resize', fitAll);
+  Look.apply();
   Duel.tidy();
   if (!openDuelLink(location.hash)) go(!Store.data.totals.rounds && !Store.data.sync && !Store.data.settings.met ? 'welcome' : 'home');
   window.addEventListener('hashchange', () => openDuelLink(location.hash));       // a second link while the app is open

@@ -19,7 +19,7 @@ const Store = {
       days: {},                                                   // rounds finished per day
       bestStreak: 0,
       totals: { answered: 0, correct: 0, seconds: 0, rounds: 0 },
-      settings: { sound: true, unlockAll: false, auto: false, walk: true, hide: false, name: '' },      // walk = do a sum again step by step after a mistake; hide = sums disappear after two seconds; name = what friends see in a challenge
+      settings: { sound: true, unlockAll: false, auto: false, walk: true, hide: false, name: '', theme: '', ink: false },      // walk = do a sum again step by step after a mistake; hide = sums disappear after two seconds; name = what friends see in a challenge
       last: { diff: 'easy' },
       open: {},                                                   // what is not finished yet: daily puzzles { day: { sig, secs, s } }, puzzle levels { 'lv:game:7': { n, helps, secs, sig, s } }, games. Only on this device
       marks: {},                                                  // biggest number wins: tricks learned, workout parts done
@@ -34,6 +34,7 @@ const Store = {
       asked: [],                                                  // the last sums typed into Ask any sum, newest first (this device only)
       epoch: 0,                                                   // goes up at every reset, so a reset reaches the other devices
       sync: null,                                                 // { on, code, id, others, at } once sync was switched on
+      people: null,                                               // more players on this device: { cur, all: [{ id, name }], data: { id: their whole progress } }, see look.js (this device only)
     };
   },
   load() {
@@ -42,6 +43,10 @@ const Store = {
       if (window.__NATIVE__) { if (window.__SAVED__ && typeof window.__SAVED__ === 'object') d = window.__SAVED__; }
       else { const raw = localStorage.getItem(this.key); if (raw) d = JSON.parse(raw); }
     } catch (e) { d = null; }
+    this.data = this.fresh(d);
+  },
+  /* a whole, tidy progress made from what was stored (null = a new one) */
+  fresh(d) {
     const b = this.blank();
     if (d && typeof d === 'object') {
       for (const k of Object.keys(b)) {
@@ -59,7 +64,8 @@ const Store = {
     for (const k of Object.keys(b.open)) if (k.startsWith('vs:') && !b.duels.some(D => 'vs:' + D.c === k && !D.mine)) delete b.open[k];
     const today = 'w:' + dayKey() + ':';
     for (const k of Object.keys(b.marks)) if (k.startsWith('w:') && !k.startsWith(today)) delete b.marks[k];     // old workout parts
-    this.data = b;
+    if (!b.people || typeof b.people !== 'object' || !Array.isArray(b.people.all) || !b.people.all.length || !b.people.data || typeof b.people.data !== 'object') b.people = null;
+    return b;
   },
   /* local = only things that stay on this device changed, so the other devices need not hear of it */
   save(local) {
@@ -71,6 +77,7 @@ const Store = {
   reset() {
     const old = this.data || {};
     this.data = this.blank();
+    this.data.people = old.people || null;      // the other players keep their progress
     if (old.sync) {                       // with sync: the reset must win over the progress still stored on the other devices
       this.data.sync = Object.assign({}, old.sync, { others: null });
       this.data.epoch = (old.epoch || 0) + 1;
@@ -339,6 +346,11 @@ const IC = {
   approx: '<path d="M4 9.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/><path d="M4 16.5c2.7-3 5.3-3 8 0s5.3 3 8 0"/>',
   bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
   steps: '<path d="M3 20h4.5v-5H12v-5h4.5V5H21"/>',
+  half: '<circle cx="12" cy="12" r="9.5"/><path d="M12 2.5v19"/><path d="M12 7h7.6M12 12h9.5M12 17h7.6"/>',
+  order: '<path d="M10 6h11M10 12h11M10 18h11"/><path d="M3.5 5l1.5-1v4M3.2 11.2c.2-1 2.6-1.200 2.600.2 0 .9-2.600 1.500-2.600 2.600h2.800M3.300 16.200h2.500l-1.500 1.800c1.300-.1 1.800.6 1.700 1.300-.2 1.300-2.300 1.300-2.800.3"/>',
+  palette: '<path d="M12 2.5a9.500 9.500 0 1 0 0 19c1.400 0 2.100-1 2.100-2 0-1.500-1.300-1.800-1.300-3 0-1 .8-1.700 1.900-1.700H17a4.500 4.500 0 0 0 4.500-4.500C21.500 6 17.200 2.500 12 2.500z"/><circle cx="7.5" cy="11.5" r="1.1"/><circle cx="10.5" cy="7.2" r="1.1"/><circle cx="15.500" cy="7.700" r="1.1"/>',
+  users: '<circle cx="9" cy="8" r="3.600"/><path d="M2.500 20.500c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6"/><path d="M15.800 4.700a3.600 3.600 0 0 1 0 6.600M18 14.900c2.100.8 3.500 2.800 3.500 5.600"/>',
+  pen: '<path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 3L8 18.500z"/><path d="M14.500 6l3.500 3.500"/><path d="M12 20h8"/>',
   fork: '<path d="M12 21v-7"/><path d="M12 14c0-4-6-3-6-9"/><path d="M12 14c0-4 6-3 6-9"/><path d="M3 8l3-3 3 3"/><path d="M15 8l3-3 3 3"/>',
   coach: '<path d="M2 9.5 12 5l10 4.5L12 14 2 9.5z"/><path d="M6 11.4V16c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.6"/><path d="M22 9.5V15"/>',
   medal: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',

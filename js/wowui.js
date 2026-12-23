@@ -299,20 +299,21 @@ Screens.pairPlay = ({ lv = 0, goal = 5, back } = {}) => {
 };
 
 /* ---------- what is new: one row on the home page of a player who was here before, until it was opened once ---------- */
-const NEWS_NO = 3;                                                             // goes up when there is something new to tell
-const newsBar = () => Store.data.totals.rounds && (Store.data.last.news || 0) < NEWS_NO ? `<button class="nbar" data-act="open-news"><span class="gicon">${icon('star', 24)}</span><span class="ttxt"><b>New: ${NEW_GAMES.length} games and 5 new ways to train</b><span>Number Rain, Price Tags, Find the mistake, two players and more</span></span><i class="tmeta hot">See</i></button>` : '';
+const NEWS_NO = 4;                                                             // goes up when there is something new to tell
+const newsBar = () => Store.data.totals.rounds && (Store.data.last.news || 0) < NEWS_NO ? `<button class="nbar" data-act="open-news"><span class="gicon">${icon('star', 24)}</span><span class="ttxt"><b>New: courses, fractions and color themes</b><span>Percents in 5 days, 8 new tricks, more players and more</span></span><i class="tmeta hot">See</i></button>` : '';
 Screens.news = () => {
   if ((Store.data.last.news || 0) < NEWS_NO) { Store.data.last.news = NEWS_NO; Store.save(); }
   const L = [
-    ['Thirteen new games', 'Number Rain, Price Tags, Dice Flash, Number Line, Number Partners, How Many?, Balance, Odd One Out, Number Machine, Best Deal, Right Change, Time Jump and Which Way.', () => go('games')],
-    ['See why it works', 'Every trick now has a moving picture. Open a trick, then press "See why it works".', () => go('tricks')],
-    ['Find the mistake', 'A sum is worked out step by step. One step is wrong. Find it.', () => go('spot')],
-    ['Your way', 'Solve a sum in your own steps. Then see if my way is shorter.', () => go('mine')],
-    ['Mind rating', 'One number for your head sums, like in chess. It is on the Stats page.', () => go('stats')],
-    ['Two players, one screen', 'The same sum for both of you. Who finds the answer first?', () => go('pair')],
-    ['Find a game', 'The Games page has a search box now. Type a word like "memory" or "dice".', () => go('games')],
+    ['Short courses', 'Percents in 5 days, Fast times in 7 days and five more. A few minutes a day, then a final test.', () => go('courses')],
+    ['Fractions made easy', 'Four new tricks: a fraction of a number, half and half again, fractions as percents, back to the whole.', () => go('trick', { id: 'fof', back: Object.assign(() => go('news'), { label: 'What is new' }) })],
+    ['Everyday numbers', 'Miles and km, Fahrenheit and Celsius, pounds and kilos, the 24-hour clock. Each in two or three easy steps.', () => go('trick', { id: 'miles', back: Object.assign(() => go('news'), { label: 'What is new' }) })],
+    ['Put the steps in order', 'The steps of a sum are mixed up. Tap them in the right order.', () => go('order')],
+    ['A new look', 'Color themes open as you collect stars. One of them is light. Settings, then Look.', () => openSettings('look')],
+    ['More players', 'Someone else can play on this device with their own levels and stars. Settings, then Players.', () => openSettings('people')],
+    ['Your card', 'One picture with your numbers, to send to a friend. It is on the Stats page.', () => go('card')],
+    ...(TOUCH ? [['Write the answers', 'Draw the digits with your finger and the app types them. Switch it on in Settings. It is new, so tell me how it reads your writing.', () => openSettings()]] : []),
   ];
-  UI.root.innerHTML = lessonPage({ color: '#ffd166', ic: 'star', name: 'New in Brain Gym', sub: 'This is what came with the last update. Pick one to try it.', back: 'Home', items: L.map(([name, text]) => ({ name, text, ok: false })), main: 'Show me the new games' });
+  UI.root.innerHTML = lessonPage({ color: '#ffd166', ic: 'star', name: 'New in Brain Gym', sub: 'This is what came with the last update. Pick one to try it.', back: 'Home', items: L.map(([name, text]) => ({ name, text, ok: false })), main: 'Show me the courses' });
   $$('.ll-i', UI.root).forEach(b => b.classList.remove('next'));
-  return { acts: { leave: () => go('home'), main: () => go('games'), lesson: el => L[+el.dataset.i][2]() }, onKey: e => { if (e.key === 'Enter') { go('games'); return true; } if (e.key === 'Escape') { go('home'); return true; } return false; } };
+  return { acts: { leave: () => go('home'), main: () => go('courses'), lesson: el => L[+el.dataset.i][2]() }, onKey: e => { if (e.key === 'Enter') { go('courses'); return true; } if (e.key === 'Escape') { go('home'); return true; } return false; } };
 };

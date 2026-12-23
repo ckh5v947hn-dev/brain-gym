@@ -273,6 +273,71 @@ const See = {
         { say: 'Check the answers. Only 1786 leaves 4: 1 + 7 + 8 + 6 = 22, and 2 + 2 = 4.', it: [top('1 + 7 + 8 + 6 = 22 → 4'), ...S.cards(L, [1686, 1886], 1786)] },
       ];
     },
+    /* 3.1: fractions */
+    fof: S => [
+      { say: 'This is 36, the whole bar.', it: S.row(1, () => ({ t: 36 })) },
+      { say: 'The bottom number is 3. Cut the bar into 3 equal parts: 36 ÷ 3 = 12.', it: S.row(3, () => ({ t: 12 })) },
+      { say: 'The top number is 2. Take two of the parts.', it: S.row(3, i => ({ t: 12, k: i < 2 ? 'hot' : 'dim' })) },
+      { say: 'Two parts of 12: 12 × 2 = 24.', it: [...S.row(3, i => ({ t: 12, k: i < 2 ? 'hot' : 'dim' })), S.txt('tot', 8, 40, 84, 7, '12 × 2 = 24', 'res')] },
+    ],
+    fhalf: S => {
+      const half = k => S.box('b0', 8, 20, 41.1, 17, 46, 0, k), q1 = k => S.box('b1', 50, 20, 20.1, 17, 23, 1, k), q2 = k => S.box('b2', 71, 20, 21, 17, 23, 2, k);
+      return [
+        { say: 'This is 92, the whole bar.', it: [S.box('b0', 8, 20, 84, 17, 92, 0)] },
+        { say: 'Cut it in half: 46 and 46.', it: [half(''), S.box('b1', 50, 20, 42, 17, 46, 1)] },
+        { say: 'Cut one half in half again: 23 and 23. Each of them is a quarter.', it: [half(''), q1(''), q2('')] },
+        { say: 'Three quarters is the half and one quarter: 46 + 23 = 69.', it: [half('hot'), q1('hot'), q2('dim'), S.txt('tot', 8, 40, 84, 7, '46 + 23 = 69', 'res')] },
+      ];
+    },
+    fpct: S => [
+      { say: 'The whole bar is 100%.', it: S.row(1, () => ({ t: '100%' })) },
+      { say: 'Cut it into 5 equal parts. Each fifth is 100 ÷ 5 = 20%.', it: S.row(5, () => ({ t: '20%' })) },
+      { say: '3/5 is three of the five parts.', it: S.row(5, i => ({ t: '20%', k: i < 3 ? 'hot' : 'dim' })) },
+      { say: 'Three parts of 20%: 20 × 3 = 60%.', it: [...S.row(5, i => ({ t: '20%', k: i < 3 ? 'hot' : 'dim' })), S.txt('tot', 8, 40, 84, 7, '20 × 3 = 60', 'res')] },
+    ],
+    fwhole: S => [
+      { say: 'The number is hidden. Cut it into 4 quarters.', it: S.row(4, () => ({ t: '?' })) },
+      { say: 'Three of the quarters are 36 together.', it: [...S.row(4, i => ({ t: '?', k: i < 3 ? 'hot' : 'dim' })), S.txt('tot', 8, 40, 63, 7, 'these three are 36', 'res')] },
+      { say: 'So one quarter is 36 ÷ 3 = 12.', it: [...S.row(4, i => ({ t: i < 3 ? 12 : '?', k: i < 3 ? 'hot' : 'dim' })), S.txt('tot', 8, 40, 63, 7, '36 ÷ 3 = 12', 'res')] },
+      { say: 'The last quarter is 12 too. Four quarters: 12 × 4 = 48.', it: [...S.row(4, () => ({ t: 12 })), S.txt('tot', 8, 40, 84, 7, '12 × 4 = 48', 'res')] },
+    ],
+    /* 3.1: everyday numbers */
+    miles: S => {
+      const a = S.box('a', 8, 20, 48, 17, 50, 0), h = S.box('h', 57, 20, 24, 17, 25, 1, 'hot'), t = S.box('t', 82, 20, 9, 17, 5, 2, 'hot sm');
+      return [
+        { say: 'This bar is 50. One mile is about 1.6 km, so we need 1.6 times the bar.', it: [a] },
+        { say: 'Add half of it: 25. Now we have 1.5 times.', it: [a, h] },
+        { say: 'Add a tenth of it: 5. Now we have 1.6 times.', it: [a, h, t] },
+        { say: 'Together: 50 + 25 + 5 = 80 km.', it: [a, h, t, S.txt('tot', 8, 40, 84, 7, '50 + 25 + 5 = 80', 'res')] },
+      ];
+    },
+    temp: S => {
+      const a = S.box('a', 8, 20, 22, 17, 20, 0), b = w => S.box('b', 31, 20, w, 17, 20, 1), c = S.box('c', 48, 20, 6, 17, '−4', 3, 'out sm'), d = S.box('d', 56, 20, 34, 17, '+ 32', 2, 'hot');
+      return [
+        { say: 'This bar is 20°C. One degree Celsius is 1.8 degrees Fahrenheit.', it: [a] },
+        { say: 'Double it: 40. That is 2 for each degree, a little too much.', it: [a, b(22)] },
+        { say: 'Take a tenth of the 40 off: 40 − 4 = 36. Now it is 1.8 for each degree.', it: [a, b(16), c] },
+        { say: 'Fahrenheit shows 32 where Celsius shows 0. Add it: 36 + 32 = 68°F.', it: [a, b(16), c, d, S.txt('tot', 8, 40, 84, 7, '40 − 4 + 32 = 68', 'res')] },
+      ];
+    },
+    lbs: S => {
+      const a = S.box('a', 8, 20, 36, 17, 70, 0), b = S.box('b', 45, 20, 36, 17, 70, 1), t = S.box('t', 82, 20, 9, 17, 14, 2, 'hot sm');
+      return [
+        { say: 'This bar is 70 kg. One kilo is about 2.2 pounds.', it: [a] },
+        { say: 'Double it: 140. That is 2 pounds for each kilo.', it: [a, b] },
+        { say: 'A tenth of 140 is 14. That is the 0.2 that was still missing.', it: [a, b, t] },
+        { say: 'Together: 140 + 14 = 154 pounds.', it: [a, b, t, S.txt('tot', 8, 40, 84, 7, '140 + 14 = 154', 'res')] },
+      ];
+    },
+    h24: S => {
+      const am = k => S.box('b0', 8, 20, 41.1, 17, 'first 12 hours', 0, k), pm = (t, k) => S.box('b1', 50, 20, 42, 17, t, 1, k);
+      return [
+        { say: 'A day has 24 hours. A 12-hour clock starts counting again after the first 12.', it: [am(''), pm('next 12 hours', '')] },
+        { say: '19:00 is in the second half. So the first 12 hours have to go.', it: [am('out'), pm('19:00', 'hot')] },
+        { say: 'Taking 12 off is easy in two steps: 19 − 2 = 17, then 17 − 10 = 7.', it: [am('out'), pm('19:00', 'hot'), S.txt('tot', 8, 40, 84, 7, '19 − 2 − 10 = 7', 'res')] },
+        { say: 'So 19:00 is 7 in the evening.', it: [am('out'), pm('7 pm', 'hot'), S.txt('tot', 8, 40, 84, 7, '19:00 = 7 pm', 'res')] },
+      ];
+    },
   },
   /* 15% of v, built from 10% and half of it */
   tenth(v, m) {

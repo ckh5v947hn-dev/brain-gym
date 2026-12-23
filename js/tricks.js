@@ -1,5 +1,5 @@
 'use strict';
-/* The 40 math tricks: what to say about each one, its own practice questions, and how it works a sum out, step by step.
+/* The 48 math tricks: what to say about each one, its own practice questions, and how it works a sum out, step by step.
    No screen code here (tests/tricks_test.js runs it on its own). The screens are in trainui.js and guide.js.
 
    way(x)  the steps for one sum: [what to do, result, small note]. Every result is a number the player can type; the last one is the answer.
@@ -14,6 +14,8 @@ const TRICK_GROUPS = [
   { name: 'Starter', color: '#3ddc97' },
   { name: 'Clever', color: '#4da3ff' },
   { name: 'Pro', color: '#ffb84d' },
+  { name: 'Fractions', color: '#ff8a4d' },
+  { name: 'Everyday', color: '#5fd4c4' },
 ];
 const TRICK_N = 8, TRICK_PASS = 7;       // 8 practice questions, 7 right = learned
 
@@ -38,6 +40,10 @@ const digitSum = (n, note, start) => {
   return [out.join(', then '), s, note];
 };
 /* three answers to choose from, in order, the right one anywhere */
+/* fractions for the tricks of 3.1: with whole answers, and with a percent that is easy to say */
+const FRACS = [[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [5, 6], [3, 8], [5, 8], [7, 8], [3, 10], [7, 10]];
+const PCT_FRACS = [[2, 5], [3, 5], [4, 5], [3, 4], [3, 10], [7, 10], [9, 10], [3, 20], [7, 20], [9, 20], [11, 20], [3, 25], [6, 25], [1, 8], [3, 8], [5, 8], [7, 8], [3, 50], [9, 50]];
+const nthOf = d => ({ 2: 'half', 3: 'third', 4: 'quarter', 5: 'fifth', 6: 'sixth', 8: 'eighth', 10: 'tenth', 20: 'twentieth', 25: 'part of 25', 50: 'part of 50' })[d] || 'part';
 const choose = (t, a, wrong) => Q(`${t} = ${[a, ...wrong].sort((x, y) => x - y).join(', ').replace(/, (\d+)$/, ' or $1')}?`, a, { expr: false });
 
 const TRICKS = [
@@ -542,6 +548,97 @@ const TRICKS = [
       return [digitSum(a, `the digits of ${a}`), digitSum(b, `the digits of ${b}`), c * d > 9 ? digitSum(c * d, 'the answer gives this too', `${c} × ${d} = ${c * d}`) : [`${c} × ${d}`, c * d, 'the answer gives this too'], [`The one that gives ${r}`, a * b, 'add the digits of all three']];
     },
   },
+  {
+    id: 'fof', g: 3, name: 'Fraction of a number', eg: '2/3 of 36', ans: '24',
+    idea: 'Divide by the bottom number. Then multiply by the top number.',
+    steps: [['36 ÷ 3', '12'], ['12 × 2', '24']],
+    more: 'The bottom says how many equal parts there are. The top says how many you take. 2/5 of 35 is 7 × 2 = 14.',
+    why: 'One third of 36 is 12. Two thirds are twice as much.',
+    when: 'you need a part like 2/3 or 3/5', tip: 'Bottom divides, top multiplies',
+    gen: () => { const [n, d] = pick(FRACS), k = tryGen(() => R(2, 12), v => v !== 10); return Q(`${fr(n, d)} of ${d * k}`, n * k); },
+    way: ({ n: [n, d, v] }) => [[`${v} ÷ ${d}`, v / d, `one ${nthOf(d)}`], ...(n > 1 ? [[`${v / d} × ${n}`, v / d * n, `${n} of them`]] : [])],
+  },
+  {
+    id: 'fhalf', g: 3, name: 'Half and half again', eg: '3/4 of 92', ans: '69',
+    idea: 'A quarter is half of the half. Three quarters is the half and the quarter together.',
+    steps: [['Half of 92', '46'], ['Half of 46', '23'], ['46 + 23', '69']],
+    more: 'For an eighth, halve three times: 1/8 of 120 goes 60, 30, 15.',
+    why: 'Cut a half in two and you get two quarters.',
+    when: 'the bottom number is 4 or 8', tip: 'Halve, and halve again',
+    gen: () => {
+      const [n, d] = pick([[3, 4], [3, 4], [1, 4], [1, 8]]), v = d * (d === 8 ? R(3, 30) : tryGen(() => R(6, 70), k => k % 5));
+      return Q(`${fr(n, d)} of ${v}`, n * v / d);
+    },
+    way: ({ n: [n, d, v] }) => d === 8 ? [[`Half of ${v}`, v / 2], [`Half of ${v / 2}`, v / 4, 'a quarter'], [`Half of ${v / 4}`, v / 8, 'an eighth']]
+      : n === 1 ? [[`Half of ${v}`, v / 2], [`Half of ${v / 2}`, v / 4, 'a quarter']]
+      : [[`Half of ${v}`, v / 2], [`Half of ${v / 2}`, v / 4, 'a quarter'], [`${v / 2} + ${v / 4}`, v / 4 * 3, 'half and quarter']],
+  },
+  {
+    id: 'fpct', g: 3, name: 'Fractions as percents', eg: '3/5 as a percent', ans: '60',
+    idea: 'Find what one part is in percent. Then count the parts.',
+    steps: [['100 ÷ 5', '20'], ['20 × 3', '60']],
+    more: 'Worth knowing by heart: a fifth is 20%, an eighth is 12.5%, a twentieth is 5%. So 7/20 is 5 × 7 = 35%.',
+    why: 'The whole is 100%. One fifth of 100 is 20.',
+    when: 'you want a fraction as a percent', tip: 'One part of 100, then count',
+    gen: () => { const [n, d] = pick(PCT_FRACS); return Q(`${fr(n, d)} as a percent`, n / d * 100, { expr: false, suf: '%' }); },
+    way: ({ n: [n, d] }) => [[`100 ÷ ${d}`, tidy(100 / d), `one ${nthOf(d)}`], ...(n > 1 ? [[`${tidy(100 / d)} × ${n}`, tidy(100 / d * n), `${n} of them`]] : [])],
+  },
+  {
+    id: 'fwhole', g: 3, name: 'Back to the whole', eg: '3/4 of a number is 36. What is the number?', sh: 'The whole, if 3/4 is 36', ans: '48',
+    idea: 'Divide by the top number to find one part. Then multiply by the bottom number.',
+    steps: [['36 ÷ 3', '12'], ['12 × 4', '48']],
+    more: 'It is the same for percents. 20% of a number is 9? 20% is a fifth, so the number is 9 × 5 = 45.',
+    why: 'Three quarters are 36, so one quarter is 12. The whole has four quarters.',
+    when: 'you know a part and want the whole', tip: 'Top divides, bottom multiplies',
+    gen: () => { const [n, d] = pick(FRACS), k = tryGen(() => R(2, 12), v => v !== 10); return Q(`${fr(n, d)} of a number is ${n * k}. What is the number?`, d * k, { expr: false }); },
+    way: ({ n: [n, d, p] }) => [[`${p} ÷ ${n}`, p / n, `one ${nthOf(d)}`], [`${p / n} × ${d}`, p / n * d, 'the whole']],
+  },
+  {
+    id: 'miles', g: 4, name: 'Miles and km', eg: 'About how many km is 50 miles?', sh: '50 miles in km', ans: '80',
+    idea: 'Take the number, half of it and a tenth of it. Add the three.',
+    steps: [['Half of 50', '25'], ['A tenth of 50', '5'], ['50 + 25 + 5', '80']],
+    more: 'Back to miles: add half of the number and a tenth of it. 80 km is 40 + 8 = about 48 miles. The exact answer is a bit more.',
+    why: 'One mile is about 1.6 km. That is the number once, half of it and a tenth of it.',
+    when: 'a road sign is in the other unit', tip: 'Add half, add a tenth',
+    gen: () => { const n = R(2, 30) * 10; return pick([0, 0, 1]) ? Q(`About how many miles is ${n} km?`, n * 6 / 10, { expr: false }) : Q(`About how many km is ${n} miles?`, n * 16 / 10, { expr: false }); },
+    way: ({ t, a: n }) => /miles is/.test(t)
+      ? [[`Half of ${n}`, n / 2], [`A tenth of ${n}`, n / 10], [`${n / 2} + ${n / 10}`, n * 6 / 10, 'about 0.6 times']]
+      : [[`Half of ${n}`, n / 2], [`A tenth of ${n}`, n / 10], [`${n} + ${n / 2} + ${n / 10}`, n * 16 / 10, 'about 1.6 times']],
+  },
+  {
+    id: 'temp', g: 4, name: 'Fahrenheit and Celsius', eg: '20°C in °F', ans: '68',
+    idea: 'To °F: double it, take a tenth of that off, then add 32.',
+    steps: [['Double 20', '40'], ['A tenth of 40', '4'], ['40 − 4 + 32', '68']],
+    more: 'Back to °C: take 32 off, divide by 9, times 5. 86°F: 54 ÷ 9 = 6, and 6 × 5 = 30°C. In a hurry? Take 30 off and halve.',
+    why: 'One degree Celsius is 1.8 degrees Fahrenheit. And 0°C is 32°F.',
+    when: 'the weather is in the other scale', tip: 'Double, a tenth off, add 32',
+    gen: () => { const k = R(1, 10); return pick([0, 0, 1]) ? Q(`${32 + 9 * k}°F in °C`, 5 * k, { expr: false, suf: '°C' }) : Q(`${5 * k}°C in °F`, 32 + 9 * k, { expr: false, suf: '°F' }); },
+    way: ({ t, a: v }) => /°F in/.test(t)
+      ? [[`${v} − 32`, v - 32], [`${v - 32} ÷ 9`, (v - 32) / 9], [`${(v - 32) / 9} × 5`, (v - 32) / 9 * 5, '°C']]
+      : [[`Double ${v}`, v * 2], [`A tenth of ${v * 2}`, v / 5], [`${v * 2} − ${v / 5} + 32`, v * 9 / 5 + 32, '°F']],
+  },
+  {
+    id: 'lbs', g: 4, name: 'Pounds and kilos', eg: 'About how many pounds is 70 kg?', sh: '70 kg in pounds', ans: '154',
+    idea: 'To pounds: double it, then add a tenth of that.',
+    steps: [['Double 70', '140'], ['A tenth of 140', '14'], ['140 + 14', '154']],
+    more: 'Back to kilos: halve it, then take a tenth of that off. 160 pounds is 80 − 8 = about 72 kg.',
+    why: 'One kilo is about 2.2 pounds. That is double, and a tenth of the double.',
+    when: 'a weight is in the other unit', tip: 'Double, add a tenth',
+    gen: () => pick([0, 0, 1]) ? (n => Q(`About how many kg is ${n} pounds?`, n * 45 / 100, { expr: false }))(R(2, 15) * 20) : (n => Q(`About how many pounds is ${n} kg?`, n * 22 / 10, { expr: false }))(R(2, 24) * 5),
+    way: ({ t, a: n }) => /kg is/.test(t)
+      ? [[`Half of ${n}`, n / 2], [`A tenth of ${n / 2}`, n / 20], [`${n / 2} − ${n / 20}`, n * 45 / 100, 'about 0.45 times']]
+      : [[`Double ${n}`, n * 2], [`A tenth of ${n * 2}`, n / 5], [`${n * 2} + ${n / 5}`, n * 22 / 10, 'about 2.2 times']],
+  },
+  {
+    id: 'h24', g: 4, name: 'The 24-hour clock', eg: '19:00 on a 12-hour clock: which hour?', sh: '19:00 on a 12-hour clock', ans: '7',
+    idea: 'After 12, take 2 off the hour. Then take 10 off.',
+    steps: [['19 − 2', '17'], ['17 − 10', '7']],
+    more: 'The other way: for pm, add 2 and then add 10. 8 pm is 8 + 2 = 10, then 20:00.',
+    why: 'The afternoon starts counting again after 12. Taking 12 off is the same as 2 off, then 10 off.',
+    when: 'a ticket or a screen shows 24-hour time', tip: 'Take 2 off, then 10',
+    gen: () => { const m = pick(['00', '10', '15', '20', '30', '40', '45', '50']); return pick([0, 0, 1]) ? (h => Q(`${h}:${m} pm on a 24-hour clock: which hour?`, h + 12, { expr: false }))(R(1, 11)) : (h => Q(`${h}:${m} on a 12-hour clock: which hour?`, h - 12, { expr: false }))(R(13, 23)); },
+    way: ({ t, a: h }) => / pm /.test(t) ? [[`${h} + 2`, h + 2], [`${h + 2} + 10`, h + 12, 'the hour']] : [[`${h} − 2`, h - 2], [`${h - 2} − 10`, h - 12, 'pm']],
+  },
 ];
 const trickOf = id => TRICKS.find(t => t.id === id);
 const trickLearned = id => Store.markOf('t:' + id) >= TRICK_PASS;
@@ -552,8 +649,8 @@ const howOf = q => { const T = q.tr && trickOf(q.tr); return T ? T.way(sumOf(q))
 
 /* which trick helps with which level (by level name) */
 const LEVEL_TRICK = {
-  'Tables 2 · 5 · 10': 'x5', 'Tables 3 · 4': 'dbl', 'Tables 6 to 9': 'x9', 'Divide by 2 · 5 · 10': 'div5', 'Carry the one': 'round', 'Borrow': 'round', 'Two-digit sums': 'ltr', 'Tens': 'ltr', 'Times 10 and 100': 'zero', 'Easy percents': 'frpct',
-  'Quick sums': 'round', 'Quick minus': 'round', 'Hundreds plus': 'ltr', 'Two digits × one': 'part', 'Hundreds minus': 'gap', 'Division': 'divp', 'Times 5 and 11': 'x11', '10 · 20 · 5 percent': 'pct10', '25 · 50 · 75 percent': 'frpct', 'More percents': 'pct10', 'Sale prices': 'off', 'Averages': 'avg',
+  'Tables 2 · 5 · 10': 'x5', 'Tables 3 · 4': 'dbl', 'Tables 6 to 9': 'x9', 'Divide by 2 · 5 · 10': 'div5', 'Carry the one': 'round', 'Borrow': 'round', 'Two-digit sums': 'ltr', 'Tens': 'ltr', 'Times 10 and 100': 'zero', 'Easy percents': 'frpct', 'Half, third, quarter': 'fof',
+  'Quick sums': 'round', 'Quick minus': 'round', 'Hundreds plus': 'ltr', 'Two digits × one': 'part', 'Hundreds minus': 'gap', 'Division': 'divp', 'Times 5 and 11': 'x11', '10 · 20 · 5 percent': 'pct10', '25 · 50 · 75 percent': 'frpct', 'More percents': 'pct10', 'Sale prices': 'off', 'Averages': 'avg', 'Fractions of': 'fof',
   'Long division': 'divp', 'Big sums': 'ltr', 'Bigger times': 'part', 'Divide by two digits': 'divp', 'Powers and roots': 'root', 'Teens × teens': 'teen', 'Squares to 25': 'sqk', 'Any percent': 'pct10', 'Tricky percents': 'pct10', 'Big minus': 'shift',
   'Two digits × two digits': 'part', 'Monster multiply': 'part', 'Squares to 60': 'sqk', 'Square roots': 'root', 'Big roots': 'root', 'Big times': 'part', 'Big division': 'divp',
 };
