@@ -224,7 +224,7 @@ Screens.practice = arg => {
     const y = $('#app') ? $('#app').scrollTop : 0;
     UI.root.innerHTML = `<div class="page">${topbar('')}
       <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Practice</h1><span>No stars, just training.</span></div></div>
-      ${tablesCard()}
+      ${tablesCard()}${aboutCard()}
       <h2 class="sec">Or one topic</h2>
       <div class="topics">${list.map(t => {
         const s = Store.data.topics[t.id], a = s ? s.a : 0;
@@ -262,7 +262,7 @@ Screens.tricks = tab => {
   UI.root.innerHTML = `<div class="page">${topbar('')}
     <div class="sub-head"><button class="ibtn" data-act="nav-home" title="Back (Esc)">${icon('left', 20)}</button><div><h1>Tricks</h1><span>${n + Think.learned() + Memo.learned()} learned so far</span></div></div>
     ${trickTabs()}
-    ${trickTab === 'think' ? thinkList() : trickTab === 'memo' ? memoList() : `<p class="lt-p">${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</p>${waysCard()}${mathTricks(next)}`}
+    ${trickTab === 'think' ? thinkList() : trickTab === 'memo' ? memoList() : `<p class="lt-p">${n === TRICKS.length ? 'You know them all.' : 'Shortcuts that turn hard sums into easy ones.'}</p>${askCard()}${waysCard()}${mathTricks(next)}`}
   </div>`;
   return { onKey: e => {
     if (e.key === 'Escape') { go('home'); return true; }

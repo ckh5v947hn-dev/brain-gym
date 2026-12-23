@@ -148,6 +148,7 @@ const Badges = {
       easy: Store.passedOf('easy'), medium: Store.passedOf('medium'), hard: Store.passedOf('hard'), extra: Store.passedOf('extra'),
       streak: Math.max(s.bestStreak || 0, Store.streak()),
       workouts: Workout.count(), tricks: tricksLearned(), ways: Store.markOf('way:best'), think: Think.learned(), faster: Faster.count(), mnum: Memo.best('num'), mlist: Memo.best('list'), mnames: Memo.best('names'),
+      asks: Ask.count(), rough: About.best(), riddles: Riddle.count(), kept: Know.kept(),
       green: Store.markOf('tt:top'), hidden: Object.keys(s.marks).filter(k => k.startsWith('hd:')).length,
       games: GAMES.filter(g => (s.games[g.id] || {}).plays > 0).length,
       daily: Daily.days().length,
@@ -217,6 +218,11 @@ const Badges = {
     { id: 'digits',  name: '9 digits',        desc: 'Remember 9 digits in Memory', icon: 'eye',    color: '#8f7bff', k: 'digits',   n: 9 },
     { id: 'echo',    name: 'Elephant',        desc: 'Reach 80% in Echo on Medium', icon: 'echo',     color: '#3ddc97', k: 'echo',     n: 80 },
     { id: 'hunt',    name: 'Eagle eye',       desc: 'Find 60 a minute in Number Hunt', icon: 'search', color: '#ffd166', k: 'hunt', n: 60 },
+    { id: 'asks',    name: 'Curious',         desc: 'Ask 10 sums of your own',   icon: 'search',   color: '#7cc4ff', k: 'asks',     n: 10 },
+    { id: 'rough',   name: 'Close enough',    desc: 'Get 10 of 10 in About how much?', icon: 'approx', color: '#4fd1c5', k: 'rough', n: 10 },
+    { id: 'riddle7', name: 'Riddle fan',      desc: 'Solve 7 riddles of the day', icon: 'key',     color: '#c79bff', k: 'riddles',  n: 7 },
+    { id: 'riddle30', name: 'Riddle master',  desc: 'Solve 30 riddles of the day', icon: 'key',    color: '#c79bff', k: 'riddles',  n: 30 },
+    { id: 'kept',    name: 'It sticks',       desc: 'Still know 5 lessons after ten days', icon: 'clock', color: '#6ee7a8', k: 'kept', n: 5 },
     { id: 'games',   name: 'Explorer',        desc: 'Try every mind game',       icon: 'eye',      color: '#35d7e6', k: 'games',    n: 0 },     // n is set below
   ],
   /* every badge with how far along it is */

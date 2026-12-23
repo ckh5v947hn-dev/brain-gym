@@ -70,6 +70,7 @@ const spark = (id, d) => {
 
 /* one big button for what comes next, what else is new today, and small doors to the rest */
 Screens.home = () => {
+  roadTick();
   const N = Today.next(), lv = Store.nextLevel(), D = diffOf(lv.diff), stars = Store.stars(), today = Store.today(), streak = Store.streak();
   const steps = Workout.steps(), at = steps.findIndex(x => !x.done), begun = steps.some(x => x.done), wk = ['warm', 'level', 'game'].includes(N.kind), fresh = !stars && !Store.data.totals.rounds;
   const dt = Daily.time(), pt = Puzzle.time(), PG = Puzzle.of().game, nDue = Store.due().length, nLearn = Coach.patterns().length, G = N.kind === 'game' && GAMES.find(g => g.id === N.id);
@@ -92,6 +93,7 @@ Screens.home = () => {
     N.kind !== 'daily' && ['open-daily', 'calendar', '#ff6fb1', 'Daily math', dt !== null ? 'Done for today' : Daily.open() ? 'Started, go on' : '10 new questions', dt === null ? '' : fmtTime(Math.round(dt))],
     N.kind !== 'puzzle' && ['open-puzzle', PG.icon, PG.color, 'Daily puzzle', pt !== null ? 'Solved' : Puzzle.open() ? `${PG.name}, go on` : PG.name, pt === null ? '' : fmtTime(Math.round(pt))],
     N.kind !== 'due' && nDue && ['open-coach', 'coach', '#ff7a66', 'Repeat your mistakes', `${nDue} today`, ''],
+    ...todayCards(),
   ].filter(Boolean);
   const doors = [
     ['open-diff', 'dumbbell', '#4da3ff', 'Math levels', `${DIFFS.reduce((n, d) => n + Store.passedOf(d.id), 0)} of 100`, lv.diff],
@@ -770,7 +772,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.7</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 2.8</p>
     </div>`;
     } else if (view === 'sync' && on) {
       el.innerHTML = `<div class="modal">
@@ -857,6 +859,12 @@ const Global = {
   'open-memo': el => go('memo', { id: el.dataset.id }),
   'open-trick': el => go('trick', { id: el.dataset.id }),
   'open-ways': () => go('ways'),
+  'open-ask': () => go('ask'),
+  'open-about': () => go('about'),
+  'open-riddle': () => go('riddle'),
+  'open-riddles': () => go('riddles'),
+  'open-road': () => go('road'),
+  'open-know': () => go('know'),
   'open-tables': () => go('tables'),
   'open-jump': () => go('jump'),
   'open-find': () => go('find'),
