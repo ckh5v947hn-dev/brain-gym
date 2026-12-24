@@ -299,19 +299,23 @@ Screens.pairPlay = ({ lv = 0, goal = 5, back } = {}) => {
 };
 
 /* ---------- what is new: one row on the home page of a player who was here before, until it was opened once ---------- */
-const NEWS_NO = 5;                                                             // goes up when there is something new to tell
-const newsBar = () => Store.data.totals.rounds && (Store.data.last.news || 0) < NEWS_NO ? `<button class="nbar" data-act="open-news"><span class="gicon">${icon('star', 24)}</span><span class="ttxt"><b>New: five games</b><span>Darts, Make 21, Sum Path, Bridges and Pipes</span></span><i class="tmeta hot">See</i></button>` : '';
+const NEWS_NO = 6;                                                             // goes up when there is something new to tell
+const newsBar = () => Store.data.totals.rounds && (Store.data.last.news || 0) < NEWS_NO ? `<button class="nbar" data-act="open-news"><span class="gicon">${icon('star', 24)}</span><span class="ttxt"><b>New: four games</b><span>Boxes, Slide, Magic Square and Towers</span></span><i class="tmeta hot">See</i></button>` : '';
 Screens.news = () => {
   if ((Store.data.last.news || 0) < NEWS_NO) { Store.data.last.news = NEWS_NO; Store.save(); }
   const play = id => () => go('game', id);
   const L = [
+    ['Boxes', 'Cut the board into boxes. Every box holds one number, and that is how many squares it has.', play('boxes')],
+    ['Slide', 'Slide the tiles into the empty square until all numbers are in order.', play('slide')],
+    ['Magic Square', 'Every row, column and diagonal makes the same number. Find the numbers that are missing.', play('magic')],
+    ['Towers', 'Move the tower to the peg with the flag, one disc at a time. A big disc never lies on a small one.', play('towers')],
     ['Darts', 'Darts land on the board. Take them away in your head, from 101 down to exactly 0.', play('darts')],
     ['Make 21', 'Cards come one at a time. Put each on a pile and bring a pile to exactly 21.', play('make21')],
     ['Sum Path', 'Draw a line from the start to the flag. The numbers on the way must make the target.', play('sumpath')],
     ['Bridges', 'Join the islands. Every island gets as many bridges as its number says.', play('bridges')],
     ['Pipes', 'Turn the pieces until the water from the tap reaches every pipe.', play('pipes')],
   ];
-  UI.root.innerHTML = lessonPage({ color: '#ffd166', ic: 'star', name: 'New in Brain Gym', sub: 'Five new games came with the last update. Pick one to try it.', back: 'Home', items: L.map(([name, text]) => ({ name, text, ok: false })), main: 'Play Darts' });
+  UI.root.innerHTML = lessonPage({ color: '#ffd166', ic: 'star', name: 'New in Brain Gym', sub: 'Boxes, Slide, Magic Square and Towers are new. The five games before them are here too.', back: 'Home', items: L.map(([name, text]) => ({ name, text, ok: false })), main: 'Play Boxes' });
   $$('.ll-i', UI.root).forEach(b => b.classList.remove('next'));
-  return { acts: { leave: () => go('home'), main: () => go('game', 'darts'), lesson: el => L[+el.dataset.i][2]() }, onKey: e => { if (e.key === 'Enter') { go('game', 'darts'); return true; } if (e.key === 'Escape') { go('home'); return true; } return false; } };
+  return { acts: { leave: () => go('home'), main: () => go('game', 'boxes'), lesson: el => L[+el.dataset.i][2]() }, onKey: e => { if (e.key === 'Enter') { go('game', 'boxes'); return true; } if (e.key === 'Escape') { go('home'); return true; } return false; } };
 };

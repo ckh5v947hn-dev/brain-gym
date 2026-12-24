@@ -3,6 +3,13 @@
 
 /* shows the reason above the board until the next tap (or 9 seconds) and marks the squares it talks about */
 const untell = ctx => { if (ctx.untell) ctx.untell(); };
+/* is a finger (or the mouse button) down right now? What must not happen under a finger waits in Finger.then */
+const Finger = { down: false, then: null };
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('pointerdown', () => { Finger.down = true; Finger.then = null; }, true);
+  const up = () => { Finger.down = false; const f = Finger.then; Finger.then = null; if (f) f(); };
+  document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+}
 function tell(ctx, say, hit = [], look = []) {
   untell(ctx);
   let w = ctx.stage.previousElementSibling;
@@ -11,12 +18,30 @@ function tell(ctx, say, hit = [], look = []) {
   w.innerHTML = `<div class="why">${icon('bulb', 17)}<span>${say}</span></div>`;
   mark(look, 'looked', true); mark(hit, 'hinted', true); ctx.whyNow = me;
   /* never on top of the squares it talks about: then it moves to the other end of the board */
+  /* the board moves down a little when the words would lie on it, as far as there is room below.
+     It stays there when the words go, so it never moves under a finger. A new board starts in the middle again */
+  const glide = (a, z) => { if (a !== z && ctx.stage.animate && typeof Polish !== 'undefined' && !Polish.still()) ctx.stage.animate([{ transform: `translateY(${a}px)` }, { transform: `translateY(${z}px)` }], { duration: 170, easing: 'ease' }); };
+  const kids = [...ctx.stage.children].filter(el => el.offsetHeight), was = ctx.stageDown || 0;
+  if (kids.length) {
+    ctx.stage.style.transform = '';
+    const b = w.firstElementChild.getBoundingClientRect(), need = b.bottom + 6 - kids[0].getBoundingClientRect().top, room = ctx.stage.getBoundingClientRect().bottom - kids[kids.length - 1].getBoundingClientRect().bottom - 4;
+    const by = Math.max(0, Math.round(Math.min(need, room, 90)));
+    ctx.stageDown = by; ctx.stage.style.transform = by ? `translateY(${by}px)` : '';
+    ctx.stageTop = kids[0];
+    if (!ctx.stageWatch && typeof MutationObserver !== 'undefined') {
+      const stage = ctx.stage;
+      const back = () => { if (ctx.whyNow || !ctx.stageDown || ctx.stageTop.isConnected) return; const d = ctx.stageDown; ctx.stageDown = 0; stage.style.transform = ''; glide(d, 0); };
+      ctx.stageWatch = new MutationObserver(() => { if (Finger.down) Finger.then = back; else back(); });      // small things that come and go (a +1 that floats up) change nothing
+      ctx.stageWatch.observe(stage, { childList: true });
+    }
+  }
   const box = w.firstElementChild, all = [...hit, ...look].filter(Boolean), over = () => { const b = box.getBoundingClientRect(); return all.some(el => { const r = el.getBoundingClientRect(); return r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left; }); };
   if (all.length && over()) {
     const end = all[0].parentElement.getBoundingClientRect().bottom;
     box.style.top = `${end - w.getBoundingClientRect().top - box.offsetHeight}px`;
     if (over()) box.style.top = '';
   }
+  glide(was, ctx.stageDown || 0);
   ctx.untell = () => { if (ctx.whyNow !== me) return; ctx.whyNow = null; w.innerHTML = ''; mark(look, 'looked', false); mark(hit, 'hinted', false); };
   document.addEventListener('pointerdown', ctx.untell, { capture: true, once: true });      // the next tap closes it
   ctx.later(ctx.untell, 9000);

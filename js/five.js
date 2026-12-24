@@ -232,6 +232,12 @@ function pipeWet(n, m, src) {
   while (todo.length) { const i = todo.pop(); for (const b of PIPE_SIDES) { const j = pipeNext(i, b, n); if (j >= 0 && (m[i] & b) && (m[j] & pipeBack(b)) && !wet.has(j)) { wet.add(j); todo.push(j); } } }
   return wet;
 }
+/* how many pieces the water has passed when it reaches a piece (the tap is 0) */
+function pipeFar(n, m, src) {
+  const far = new Map([[src, 0]]), todo = [src];
+  for (let k = 0; k < todo.length; k++) { const i = todo[k]; for (const b of PIPE_SIDES) { const j = pipeNext(i, b, n); if (j >= 0 && (m[i] & b) && (m[j] & pipeBack(b)) && !far.has(j)) { far.set(j, far.get(i) + 1); todo.push(j); } } }
+  return far;
+}
 /* what is still possible for every piece when no pipe may end at a wall or at a closed side. c = the ways each piece may still lie. false = nothing fits */
 function pipePrune(n, c) {
   for (let ch = true; ch;) {
@@ -295,9 +301,9 @@ function pipeSVG(m, tap) {
 
 /* ==================== how they look ==================== */
 const dartHTML = (left, th) => `<div class="dartw"><div class="dart-l"><small>Left</small><b>${left}</b></div><div class="dart-mid">${dartBoard(th.darts)}<div class="dart-t">${th.darts.map(dartChip).join('')}</div></div><div class="qcap">What is left after this throw?</div></div>`;
-const m21Pile = l => `<span class="m21-st">${l.map(v => `<i>${v}</i>`).join('')}</span>`;
-const m21HTML = (cfg, cols, card, next, flag, note) => `<div class="m21w"><div class="m21-top"><div class="m21-now"><small>Your card</small><b class="m21-card">${card}</b></div>${next ? `<div class="m21-nx"><small>Next</small><b class="m21-card sm">${next}</b></div>` : ''}</div>
-  <div class="m21-cols n${cfg.cols}">${cols.map((l, c) => { const f = flag && flag.c === c; return `<button class="m21-col ${f ? (flag.ok ? 'made' : 'bust') : ''}" data-act="col" data-i="${c}" tabindex="-1">${m21Pile(l)}<span class="m21-sum">${l.length && (cfg.sums || f) ? m21Sum(l) : ''}</span>${tx(`<kbd>${c + 1}</kbd>`, '')}</button>`; }).join('')}</div>
+const m21Pile = (l, drop) => `<span class="m21-st">${l.map((v, k) => `<i${drop && k === l.length - 1 ? ' class="in"' : ''}>${v}</i>`).join('')}</span>`;
+const m21HTML = (cfg, cols, card, next, flag, note, just = -1) => `<div class="m21w"><div class="m21-top"><div class="m21-now"><small>Your card</small><b class="m21-card">${card}</b></div>${next ? `<div class="m21-nx"><small>Next</small><b class="m21-card sm">${next}</b></div>` : ''}</div>
+  <div class="m21-cols n${cfg.cols}">${cols.map((l, c) => { const f = flag && flag.c === c; return `<button class="m21-col ${f ? (flag.ok ? 'made' : 'bust') : ''}" data-act="col" data-i="${c}" tabindex="-1">${m21Pile(l, c === just)}<span class="m21-sum">${l.length && (cfg.sums || f) ? m21Sum(l) : ''}</span>${tx(`<kbd>${c + 1}</kbd>`, '')}</button>`; }).join('')}</div>
   <div class="m21-say">${note}</div><button class="btn ghost m21-bin" data-act="bin">${icon('x', 16)} Throw the card away <small>−${M21_BIN} s</small></button></div>`;
 /* the board of Sum Path. p = a line to show, key(i) = the name of a square that can be tapped in a lesson */
 function spathBoard(P, p, key, cls = '') {
@@ -310,7 +316,7 @@ function bridgeSVG(P, w) {
   const lines = P.pairs.map((p, k) => {
     if (!w[k]) return '';
     const [x1, y1] = xy(P.isl[p.a].i), [x2, y2] = xy(P.isl[p.b].i), o = w[k] === 2 ? 1.15 : 0, dx = p.flat ? 0 : o, dy = p.flat ? o : 0;
-    return `<g class="brg-l" data-k="${k}">${(o ? [-1, 1] : [0]).map(s => `<line x1="${x1 + dx * s}" y1="${y1 + dy * s}" x2="${x2 + dx * s}" y2="${y2 + dy * s}"/>`).join('')}</g>`;
+    return `<g class="brg-l" data-k="${k}">${(o ? [-1, 1] : [0]).map(s => `<line pathLength="1" x1="${x1 + dx * s}" y1="${y1 + dy * s}" x2="${x2 + dx * s}" y2="${y2 + dy * s}"/>`).join('')}</g>`;
   }).join('');
   const isl = P.isl.map((x, i) => { const [cx, cy] = xy(x.i), has = bridgeHas(P, w, i); return `<g class="brg-i ${has === x.v ? 'full' : has > x.v ? 'over' : ''}" data-i="${i}"><circle cx="${cx}" cy="${cy}" r="3.9"/><text x="${cx}" y="${cy + 1.8}">${x.v}</text></g>`; }).join('');
   return `<svg viewBox="0 0 ${n * 10} ${n * 10}" aria-hidden="true">${lines}${isl}</svg>`;
@@ -354,15 +360,15 @@ GAMES.push(
     modes: ['4 piles, the totals are shown', '4 piles, you add them yourself', '3 piles', '3 piles, and the next card is a secret'],
     start(ctx) {
       const cfg = M21_CFG[ctx.d];
-      let deck = [], lastDeck = null, cols = seqTo(cfg.cols).map(() => []), made = 0, bust = 0, lives = 3, placed = 0, lock = false, over = false, flag = null, note = '';
+      let deck = [], lastDeck = null, cols = seqTo(cfg.cols).map(() => []), made = 0, bust = 0, lives = 3, placed = 0, lock = false, over = false, flag = null, note = '', just = -1;
       const fill = () => { while (deck.length < 2) { lastDeck = ctx.make(() => makeDeck21(lastDeck)); deck = deck.concat(lastDeck); } };
       const finish = () => { if (over) return; over = true; ctx.end({ score: made, answered: made + bust, correct: made, stats: [['Piles of 21', made], ['Over 21', bust], ['Cards played', placed]] }); };
       const cd = ctx.countdown(M21_SECS, finish);
       const hud = () => ctx.hud({ lives, score: made, label: 'made' });
-      const render = () => { fill(); ctx.stage.innerHTML = m21HTML(cfg, cols, deck[0], cfg.next ? deck[1] : null, flag, note); };
+      const render = () => { fill(); ctx.stage.innerHTML = m21HTML(cfg, cols, deck[0], cfg.next ? deck[1] : null, flag, note, just); just = -1; };
       const put = c => {
         if (lock || over || !(c >= 0 && c < cfg.cols)) return;
-        const card = deck.shift(), l = cols[c], s = m21Sum(l) + card; placed++; cols[c] = [...l, card];
+        const card = deck.shift(), l = cols[c], s = m21Sum(l) + card; placed++; cols[c] = [...l, card]; just = c;
         if (s < M21_GOAL) { note = ''; flag = null; sfx('key'); render(); return; }
         lock = true; flag = { c, ok: s === M21_GOAL };
         if (flag.ok) { made++; note = `<b class="g">${m21Why(l, card)}</b>`; sfx('win'); } else { bust++; lives--; note = `<b class="r">${m21Why(l, card)}</b>. That is over 21.`; sfx('bad'); }
@@ -443,10 +449,13 @@ GAMES.push(
     modes: ['5 × 5 · 2 minutes', '6 × 6 · 3 minutes', '7 × 7 · 4½ minutes', '8 × 8 · 6½ minutes'],
     start(ctx) {
       const cfg = BRIDGE_CFG[ctx.d], N = cfg.n;
-      let P = null, w = [], from = null, note = '';
+      let P = null, w = [], from = null, note = '', last = -1, was = new Set();
       const paint = () => {
-        const b = $('.brg', ctx.stage), full = P.isl.filter((x, i) => bridgeHas(P, w, i) === x.v).length;
+        const b = $('.brg', ctx.stage), fullNow = new Set(seqTo(P.isl.length).filter(i => bridgeHas(P, w, i) === P.isl[i].v)), full = fullNow.size;
         b.innerHTML = bridgeSVG(P, w);
+        if (last >= 0) { const g = b.querySelector(`.brg-l[data-k="${last}"]`); if (g) g.classList.add('new'); }
+        fullNow.forEach(i => { if (!was.has(i) && last >= 0) { const g = b.querySelector(`.brg-i[data-i="${i}"]`); if (g) g.classList.add('now'); } });
+        was = fullNow; last = -1;
         $('#brgcap').innerHTML = note || (full === P.isl.length && !bridgeJoined(P, w) ? 'All numbers fit, but the islands are in two groups. They must all hang together.' : `<b>${full}</b> of ${P.isl.length} islands are full`);
         note = '';
         if (bridgeDone(P, w)) { b.classList.add('ok'); T.won(); }
@@ -455,7 +464,7 @@ GAMES.push(
       const cycle = k => {
         untell(ctx);
         if (!w[k] && P.pairs[k].cross.some(j => w[j])) { const b = $('.brg', ctx.stage); sfx('bad'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); note = '<span class="r">Bridges must not cross.</span>'; paint(); return; }
-        w[k] = (w[k] + 1) % 3; sfx(w[k] ? 'key' : 'pop'); paint();
+        w[k] = (w[k] + 1) % 3; sfx(w[k] ? 'key' : 'pop'); last = k; paint();
       };
       const fresh = () => {
         untell(ctx);
@@ -501,8 +510,9 @@ GAMES.push(
       const cfg = PIPE_CFG[ctx.d], N = cfg.n;
       let P = null, t = [], ang = [], fixed = new Set();
       const paint = () => {
-        const wet = pipeWet(N, P.sol.map((m, i) => pipeTurn(m, t[i])), P.src);
-        $$('.pipe-c', ctx.stage).forEach((el, i) => { el.classList.toggle('wet', wet.has(i)); el.classList.toggle('pin', fixed.has(i)); el.style.setProperty('--q', ang[i]); });
+        const far = pipeFar(N, P.sol.map((m, i) => pipeTurn(m, t[i])), P.src), wet = new Set(far.keys()), els = $$('.pipe-c', ctx.stage);
+        const fresh1 = [...wet].filter(i => !els[i].classList.contains('wet')), base = fresh1.length ? Math.min(...fresh1.map(i => far.get(i))) : 0;      // the water runs on from the first new piece
+        els.forEach((el, i) => { el.style.setProperty('--d', wet.has(i) && fresh1.includes(i) ? Math.min(16, far.get(i) - base) : 0); el.classList.toggle('wet', wet.has(i)); el.classList.toggle('pin', fixed.has(i)); el.style.setProperty('--q', ang[i]); });
         $('#pipecap').innerHTML = `<b>${wet.size}</b> of ${N * N} pieces have water`;
         if (wet.size === N * N) { $('.pipe-b', ctx.stage).classList.add('ok'); T.won(); }
       };
@@ -533,7 +543,6 @@ GAMES.push(
 
 /* the games that came with 3.2: the games page shows them first, before the ones of 3.0 */
 const FIVE_GAMES = ['darts', 'make21', 'sumpath', 'bridges', 'pipes'];
-const JUST_ADDED = [...FIVE_GAMES, ...NEW_GAMES];
 Object.assign(GOALS, {
   darts:   [[5, 9, 13], [4, 7, 10], [3, 6, 9], [3, 5, 8]],
   make21:  [[3, 5, 8], [3, 5, 7], [2, 4, 6], [2, 3, 5]],

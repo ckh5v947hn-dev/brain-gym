@@ -4,16 +4,23 @@
 const UI = { root: null, cur: {}, modal: null };
 const Screens = {};
 
+/* a list keeps its place: when you come back to it from a page that lies below it (a game, a level, a trick), it stands where you left it */
+const KEEPS_PLACE = new Set(['home', 'games', 'stats', 'map', 'tricks', 'practice', 'know', 'road', 'courses', 'riddles', 'tables', 'plMap', 'duels', 'learn', 'coach']);
+const PAGE_AT = {};
 function go(name, arg) {
+  const key = a => { try { return JSON.stringify(a) || ''; } catch (e) { return ''; } }, from = UI.cur && UI.cur.name;
+  if (from && KEEPS_PLACE.has(from)) PAGE_AT[from + key(UI.cur.arg)] = UI.root.scrollTop;
   if (UI.cur && UI.cur.dispose) { try { UI.cur.dispose(); } catch (e) { /* ignore */ } }
   closeModal(true);
   UI.root.innerHTML = '';
-  const key = a => { try { return JSON.stringify(a) || ''; } catch (e) { return ''; } }, again = !!UI.cur && UI.cur.name === name && key(UI.cur.arg) === key(arg) && UI.root.classList.contains('settled');
-  if (!again) { UI.root.classList.remove('settled'); clearTimeout(UI.settle); UI.settle = setTimeout(() => UI.root.classList.add('settled'), 1000); }      // a screen comes in once. When it only redraws itself later (after a tap, after Settings, when the other device sent something), nothing flies in again
+  const again = !!UI.cur && UI.cur.name === name && key(UI.cur.arg) === key(arg) && UI.root.classList.contains('settled');
+  /* back in the middle of a list: the list stands where it was at once, nothing flies in a second time */
+  const back = !again && !!from && KEEPS_PLACE.has(name) && !KEEPS_PLACE.has(from) && PAGE_AT[name + key(arg)] > 0;
+  if (!again) { UI.root.classList.remove('settled'); clearTimeout(UI.settle); if (back) UI.root.classList.add('settled'); else UI.settle = setTimeout(() => UI.root.classList.add('settled'), 1000); UI.root.classList.toggle('back', back); }      // a screen comes in once. When it only redraws itself later (after a tap, after Settings, when the other device sent something), nothing flies in again
   UI.cur = Screens[name](arg) || {};
   UI.cur.name = name; UI.cur.arg = arg;
   drawTabs(name);
-  UI.root.scrollTop = 0;
+  UI.root.scrollTop = back ? PAGE_AT[name + key(arg)] : 0;
 }
 
 /* ---------- small pieces ---------- */
@@ -801,7 +808,7 @@ function openSettings(start) {
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.2</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.3</p>
     </div>`;
     } else if (view === 'look') {
       const stars = Store.stars(), cur = Look.cur(), nx = Look.next();

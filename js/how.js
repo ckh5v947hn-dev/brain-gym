@@ -419,3 +419,63 @@ const HW = (() => {
     know: [`${Tap} a piece to turn it a quarter.`, 'The board is solved when every piece is blue.', 'The piece with the round tap is where the water starts.', 'A hint turns one piece the right way and pins it. It costs 15 seconds.'],
   };
 })();
+
+/* ---------- 3.3: Boxes and Slide ---------- */
+(() => {
+  const { Tap, row, col, to, pickOne } = HW;
+  const L1 = { n: 3, nums: [4, 0, 3, 0, 0, 0, 0, 2, 0], sol: [{ r: 0, c: 0, h: 2, w: 2 }, { r: 0, c: 2, h: 3, w: 1 }, { r: 2, c: 0, h: 1, w: 2 }] };
+  const L2 = { n: 3, nums: [0, 6, 0, 0, 0, 0, 0, 3, 0], sol: [{ r: 0, c: 0, h: 2, w: 3 }, { r: 2, c: 0, h: 1, w: 3 }] };
+  const bx = (P, boxes, cls = '') => boxBoard(P, boxes, 'mini ' + cls);
+  HOW.boxes = {
+    L: [L1, L2],
+    steps: [
+      { t: 'Cut the board into boxes.', p: 'Every box holds one number. The number says how many squares the box has.', pic: () => row(col(bx(L1), 'before'), to, col(bx(L1, L1.sol, 'ok'), 'the 4 has four squares')) },
+      { t: 'A box must not take a second number.', p: 'The box of the 4 is drawn. Now look at the 3 in the corner.', pic: got => bx(L1, got.length ? L1.sol.slice(0, 2) : L1.sol.slice(0, 1)) + pickOne([['left', 'To the left'], ['down', 'Down']], 'wide'), ask: 'Which way does the box of the 3 go?', ok: ['down'], yes: 'Down. To the left it would run into the 4.', no: 'To the left it would run into the 4. A box holds only one number.' },
+      { t: 'The same number can make different boxes.', p: 'A 6 can be 2 rows of 3, 3 rows of 2 or one line of 6.', pic: got => bx(L2, got.length ? L2.sol : []) + pickOne([['wide', '2 rows of 3'], ['tall', '3 rows of 2']], 'wide'), ask: 'Which box of 6 leaves room for the 3?', ok: ['wide'], yes: 'The top two rows. The 3 gets the row at the bottom.', no: 'Three rows of two would take the 3 as well. A box holds only one number.' },
+    ],
+    know: ['Pull from one corner of a box to the other to draw it.', `${Tap} a box to take it away.`, 'A box that fits gets a color. One that does not fit turns red.', 'Start with numbers that have only one way, like those in a corner.'],
+  };
+  const S1 = [1, 2, 3, 4, 5, 6, 7, 0, 8], S0 = [1, 2, 3, 4, 0, 6, 7, 5, 8];
+  const sl = (t, keys, cls = '') => slideBoard(3, t, 'mini ' + cls, keys);
+  HOW.slide = {
+    S: [S0, S1],
+    steps: [
+      { t: 'Slide the tiles until the numbers are in order.', p: 'Only a tile next to the empty square can move. It slides into the empty square.', pic: () => row(col(sl(S0), 'mixed'), to, col(sl([1, 2, 3, 4, 5, 6, 7, 8, 0], null, 'ok'), 'in order')) },
+      { t: 'Try the last slide.', p: 'Three tiles lie next to the empty square. Only one of them is in the wrong place.', pic: got => sl(got.length ? [1, 2, 3, 4, 5, 6, 7, 8, 0] : S1, got.length ? null : { 5: 't5', 7: 't7', 8: 't8' }, got.length ? 'ok' : ''), ask: `${Tap} the tile that must slide.`, ok: ['t8'], yes: 'The 8 slides to the left. Now all numbers are in order.', no: 'That tile is at home already. The 8 is the one in the wrong place.' },
+      { t: 'Work from the top, row by row.', p: 'Bring the top row home first and leave it there. Then the left side. The last tiles turn in a circle.', pic: () => row(col(sl([1, 2, 3, 6, 4, 0, 7, 5, 8]), 'top row done'), to, col(sl([1, 2, 3, 4, 6, 8, 7, 0, 5]), 'left side done')) },
+    ],
+    know: [`${Tap} a tile next to the empty square to slide it. Or push it there.`, 'A whole line of tiles can slide at once.', 'A tile turns green when it is in its place.', 'A hint shows the next tile and says which step you are in. It costs 15 seconds.'],
+  };
+})();
+
+/* ---------- 3.3: Magic Square ---------- */
+(() => {
+  const { row, col, pickOne } = HW;
+  const M = { n: 3, sum: 15, sq: [8, 1, 6, 3, 5, 7, 4, 9, 2], holes: [{ i: 2, line: magicLines(3)[0] }, { i: 4, line: magicLines(3)[6] }] };
+  const full = { ...M, holes: [] };
+  HOW.magic = {
+    M,
+    steps: [
+      { t: 'In a magic square every line makes the same number.', p: 'Every row, every column and both diagonals. In this square each of them makes 15.', pic: () => row(col(magicBoard(full, 0, false, 'mini', [0, 1, 2]), '8 + 1 + 6 = 15'), col(magicBoard(full, 0, false, 'mini', [0, 4, 8]), '8 + 5 + 2 = 15')) },
+      { t: 'One number is missing. Find it.', p: 'The top row must make 15. It has 8 and 1 already.', pic: got => magicBoard({ ...M, holes: [M.holes[0]] }, got.length ? 1 : 0, true, 'mini') + pickOne([['5', 5], ['6', 6], ['7', 7]]), ask: 'Which number is missing?', ok: ['6'], yes: '8 + 1 = 9, and 15 − 9 = 6.', no: 'Add what is there: 8 + 1 = 9. How much is missing to 15?' },
+      { t: 'Look for a line with only one empty square.', p: 'The middle is empty too. Its diagonal has 8 and 2.', pic: got => magicBoard({ ...M, holes: [M.holes[1]] }, got.length ? 1 : 0, true, 'mini') + pickOne([['4', 4], ['5', 5], ['6', 6]]), ask: 'Which number goes in the middle?', ok: ['5'], yes: '8 + 2 = 10, and 15 − 10 = 5.', no: 'The diagonal has 8 and 2. That makes 10. How much is missing to 15?' },
+    ],
+    know: ['Every row, every column and both diagonals make the same number.', 'Find a line with only one empty square.', 'Add what is there. Take it away from the magic number.', 'A wrong answer costs 5 seconds and shows the sum.'],
+  };
+})();
+
+/* ---------- 3.3: Towers ---------- */
+(() => {
+  const { Tap, row, col, to, pickOne } = HW;
+  const T1 = { n: 3, pos: [0, 0, 0], goal: 2 };
+  const tw = (pos, o = {}) => towerBoard(T1, pos, { cls: 'mini', ...o });
+  HOW.towers = {
+    T: T1,
+    steps: [
+      { t: 'Move the whole tower to the peg with the flag.', p: 'One disc at a time. Only the top disc of a peg can move.', pic: () => row(col(tw([0, 0, 0]), 'before'), to, col(tw([2, 2, 2], { cls: 'mini ok' }), 'after')) },
+      { t: 'A bigger disc never lies on a smaller one.', p: 'The 2 is lifted. The 1 lies on the middle peg. The right peg is empty.', pic: got => tw(got.length ? [1, 2, 0] : [1, 0, 0], { up: got.length ? 0 : 2 }) + pickOne([['mid', 'On the 1'], ['right', 'On the empty peg']], 'wide'), ask: 'Where may the 2 go?', ok: ['right'], yes: 'Right. The 2 is bigger than the 1, so it cannot lie on it.', no: 'The 2 is bigger than the 1. It may only go to the empty peg.' },
+      { t: 'The trick: park the small discs on the spare peg.', p: 'The 1 and the 2 wait in the middle. Now the 3 is free, and so is the peg with the flag.', pic: got => tw(got.length ? [1, 1, 2] : [1, 1, 0]) + pickOne([['one', 'The 1'], ['three', 'The 3']], 'wide'), ask: 'Which disc moves now?', ok: ['three'], yes: 'The 3 goes to the flag. Then the 2 and the 1 follow it.', no: 'The 1 would only go back and forth. The big 3 is free: bring it home first.' },
+    ],
+    know: [`${Tap} a peg to lift its top disc. ${Tap} the peg it goes to, or pull the disc there.`, 'A bigger disc never lies on a smaller one.', 'To move a big disc, first park the smaller ones on the third peg.', 'The shortest way has 7 moves with 3 discs, 15 with 4 and 31 with 5.'],
+  };
+})();

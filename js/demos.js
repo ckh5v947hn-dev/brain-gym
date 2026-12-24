@@ -59,3 +59,14 @@ Object.assign(DEMO, {
   bridges: () => { const P = HOW.bridges.B[1]; return `<div class="brg-s">${bridgeSVG(P, P.sol)}</div><span class="dt">The 3 has<br><u>three</u> bridges.</span>`; },
   pipes: () => { const c = (m, src) => `<div class="pipe-c wet ${src ? 'src' : ''}">${pipeSVG(m, src)}</div>`; return `<div class="pipe-r">${c(2, true)}${c(10)}${c(12)}</div><span class="dt">Water must reach<br><u>every</u> piece.</span>`; },
 });
+/* 3.3: Boxes and Slide */
+Object.assign(DEMO, {
+  boxes: () => { const P = HOW.boxes.L[0]; return `${boxBoard(P, P.sol, 'mini')}<span class="dt">The 4 gets<br><u>four</u> squares.</span>`; },
+  slide: () => `${slideBoard(3, HOW.slide.S[1], 'mini')}<span class="dt">Slide the 8<br><u>home</u>.</span>`,
+});
+Object.assign(DEMO, {
+  magic: () => `<b class="dc">8</b><b class="dc">1</b><b class="dc good">?</b><span class="dt">every line<br>makes <u>15</u></span>`,
+});
+Object.assign(DEMO, {
+  towers: () => `${towerBoard(HOW.towers.T, [1, 1, 0], { cls: 'mini' })}<span class="dt">Park the small ones.<br>Then the <u>3</u> can go.</span>`,
+});
