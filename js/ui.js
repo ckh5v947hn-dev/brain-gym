@@ -5,6 +5,12 @@ const UI = { root: null, cur: {}, modal: null };
 const Screens = {};
 
 /* a list keeps its place: when you come back to it from a page that lies below it (a game, a level, a trick), it stands where you left it */
+/* the Mac app grows with its window. The page only says whether the player wants that (Settings) */
+const Fit = {
+  can: () => !!(window.__NATIVE__ && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fit),
+  on: () => !Store.data.settings.nofit,
+  tell() { if (this.can()) { try { window.webkit.messageHandlers.fit.postMessage(this.on()); } catch (e) { /* ignore */ } } },
+};
 const KEEPS_PLACE = new Set(['home', 'games', 'stats', 'map', 'tricks', 'practice', 'know', 'road', 'courses', 'riddles', 'tables', 'plMap', 'duels', 'learn', 'coach']);
 const PAGE_AT = {};
 function go(name, arg) {
@@ -12,6 +18,7 @@ function go(name, arg) {
   if (from && KEEPS_PLACE.has(from)) PAGE_AT[from + key(UI.cur.arg)] = UI.root.scrollTop;
   if (UI.cur && UI.cur.dispose) { try { UI.cur.dispose(); } catch (e) { /* ignore */ } }
   closeModal(true);
+  Fit.tell();
   UI.root.innerHTML = '';
   const again = !!UI.cur && UI.cur.name === name && key(UI.cur.arg) === key(arg) && UI.root.classList.contains('settled');
   /* back in the middle of a list: the list stands where it was at once, nothing flies in a second time */
@@ -113,7 +120,7 @@ Screens.home = () => {
     ['open-coach', 'coach', '#ff7a66', 'Coach', nLearn ? `${nLearn} to learn` : 'Your week', '', nLearn],
     ['open-duels', 'duel', '#35d7e6', 'Challenge', 'a friend'],
   ];
-  UI.root.innerHTML = `<div class="page">${topbar('home')}
+  UI.root.innerHTML = `<div class="page hm">${topbar('home')}
     ${duelBar() || newsBar()}
     <section class="hero" style="--acc:${color}">
       <div class="hero-l">
@@ -804,11 +811,12 @@ function openSettings(start) {
       <div class="row"><span>${icon('unlock', 18)} Open all levels<small>Play any level without passing the one before</small></span><button class="switch ${s.unlockAll ? 'on' : ''}" data-act="toggle" data-k="unlockAll" role="switch" aria-checked="${!!s.unlockAll}" aria-label="Open all levels"><i></i></button></div>
       <div class="row"><span>${icon('palette', 18)} Look<small>${Look.cur().name} · ${Look.count()} of ${THEMES.length} open</small></span><button class="btn ghost sm" data-act="look-view">Open</button></div>
       <div class="row"><span>${icon('users', 18)} Players<small>${People.many() ? `Playing now: ${People.name()}` : 'Someone else can play here with their own progress'}</small></span><button class="btn ghost sm" data-act="people-view">Open</button></div>
+      ${Fit.can() ? `<div class="row"><span>${icon('grid', 18)} Fit the window<small>A bigger window shows everything bigger</small></span><button class="switch ${Fit.on() ? 'on' : ''}" data-act="fit" role="switch" aria-checked="${Fit.on()}" aria-label="Fit the window"><i></i></button></div>` : ''}
       ${TOUCH || s.ink ? `<div class="row"><span>${icon('pen', 18)} Write the answers<small>Draw the digits with your finger. New, try it</small></span><button class="switch ${s.ink ? 'on' : ''}" data-act="toggle" data-k="ink" role="switch" aria-checked="${!!s.ink}" aria-label="Write the answers"><i></i></button></div>` : ''}
       ${Sync.ready() ? `<div class="row"><span>${icon('sync', 18)} Sync devices<small id="syncline">${on ? Sync.line() : 'Same levels and scores on all your devices'}</small></span><button class="btn ghost sm" data-act="sync-view">${on ? 'Open' : 'Set up'}</button></div>` : ''}
       <div class="row"><span>${icon('reset', 18)} Reset progress<small>Deletes all stars, scores and streaks${on ? ' on all your devices' : ''}</small></span><button class="btn danger sm" data-act="reset">${armed ? tx('Sure? Click again', 'Sure? Tap again') : 'Reset'}</button></div>
       <button class="btn primary" data-act="close">Done</button>
-      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.3</p>
+      <p class="mod-n">No ads, no tracking. Your scores stay on this device${on ? ' and the ones you synced' : ' unless you turn on Sync'}. A challenge puts your name and that one score online for your friend.<br>Version 3.4</p>
     </div>`;
     } else if (view === 'look') {
       const stars = Store.stars(), cur = Look.cur(), nx = Look.next();
@@ -891,6 +899,7 @@ function openSettings(start) {
     el,
     acts: {
       toggle: b => { const k = b.dataset.k; Store.data.settings[k] = !Store.data.settings[k]; Store.save(); draw(); sfx('key'); },
+      fit: () => { Store.data.settings.nofit = Fit.on(); Store.save(); Fit.tell(); draw(); sfx('key'); },
       reset: () => { if (!armed) { armed = true; draw(); return; } Store.reset(); armed = false; closeModal(); go('home'); },
       close: () => closeModal(),
       back: () => { view = 'main'; armed = false; armedId = null; note = ''; draw(); },
